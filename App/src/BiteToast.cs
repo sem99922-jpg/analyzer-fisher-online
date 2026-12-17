@@ -160,7 +160,22 @@ namespace FisherLogger
             using var b = new SolidBrush(c); g.DrawStringT(s, f, b, r, sf);
         }
 
-        private static string WeightText(BiteToastModel m) => (m.Trophy ? "★ " : "") + W(m.Weight);
+        private static string WeightText(BiteToastModel m)
+        {
+            string grade = m.Windex switch
+            {
+                0 => "обычный",
+                1 => "хороший",
+                2 => "крупный",
+                3 => "трофейный",
+                _ => "класс не определён"
+            };
+            string mark = m.Windex == 3 ? "★ " : "";
+            return mark + W(m.Weight) + " · " + grade;
+        }
+
+        private static Color WeightColor(BiteToastModel m) =>
+            m.Trophy ? GoldLight : NameColor(m.Windex);
 
         // ---------- A: овал по схеме ----------
         private static void Oval(Graphics g, BiteToastModel m)
@@ -170,9 +185,9 @@ namespace FisherLogger
             if (m.Trophy) Glow(g, shape, Gold, 6); else Glow(g, shape, Color.Black, 4);
             Fill(g, shape, m, b); Frame(g, shape, m, b);
             Icon(g, m, new RectangleF(131 - 52, 17, 104, 46), false);
-            using var fn = F("Segoe UI Semibold", 17f); using var fw = F("Bahnschrift SemiBold", 20f);
+            using var fn = F("Segoe UI Semibold", 16f); using var fw = F("Bahnschrift SemiBold", 16.5f);
             Text(g, m.Fish, fn, NameColor(m.Windex), new RectangleF(30, 60, 202, 24));
-            Text(g, WeightText(m), fw, m.Trophy ? GoldLight : Theme.Text, new RectangleF(30, 84, 202, 28));
+            Text(g, WeightText(m), fw, WeightColor(m), new RectangleF(30, 84, 202, 28));
             RodBadge(g, m, 131, 12, 11);
         }
 
@@ -185,9 +200,9 @@ namespace FisherLogger
             if (m.Trophy) Glow(g, shape, Gold, 6); else Glow(g, shape, Color.Black, 4);
             Fill(g, shape, m, b); Frame(g, shape, m, b);
             Icon(g, m, new RectangleF(b.X + 6, b.Y + 6, 58, 58), true);
-            using var fn = F("Segoe UI Semibold", 16f); using var fw = F("Bahnschrift SemiBold", 22f);
+            using var fn = F("Segoe UI Semibold", 15f); using var fw = F("Bahnschrift SemiBold", 16.5f);
             Text(g, m.Fish, fn, NameColor(m.Windex), new RectangleF(b.X + 74, b.Y + 8, b.Width - 104, 24), StringAlignment.Near);
-            Text(g, WeightText(m), fw, m.Trophy ? GoldLight : Theme.Text, new RectangleF(b.X + 74, b.Y + 33, b.Width - 104, 30), StringAlignment.Near);
+            Text(g, WeightText(m), fw, WeightColor(m), new RectangleF(b.X + 74, b.Y + 33, b.Width - 104, 30), StringAlignment.Near);
             RodBadge(g, m, b.Right - 22, b.Y + b.Height / 2, 12);
         }
 
@@ -206,9 +221,9 @@ namespace FisherLogger
             Fill(g, disc, m, circle);
             Icon(g, m, circle, true);
             if (m.Trophy) using (var p = new Pen(Gold, 3f)) g.DrawEllipse(p, circle);
-            using var fn = F("Segoe UI Semibold", 16f); using var fw = F("Bahnschrift SemiBold", 21f);
+            using var fn = F("Segoe UI Semibold", 15f); using var fw = F("Bahnschrift SemiBold", 16f);
             Text(g, m.Fish, fn, NameColor(m.Windex), new RectangleF(plate.X + 8, plate.Y + 22, plate.Width - 16, 22));
-            Text(g, WeightText(m), fw, m.Trophy ? GoldLight : Theme.Text, new RectangleF(plate.X + 8, plate.Y + 46, plate.Width - 16, 28));
+            Text(g, WeightText(m), fw, WeightColor(m), new RectangleF(plate.X + 8, plate.Y + 46, plate.Width - 16, 28));
             RodBadge(g, m, circle.Right - 6, circle.Top + 12, 11);
         }
     }
