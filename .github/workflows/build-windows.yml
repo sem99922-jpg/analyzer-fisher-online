@@ -1,0 +1,41 @@
+name: Build fixed Analyzer Fisher Online 1.4.5
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "App/**"
+      - "Data/**"
+      - "tools/build_release.ps1"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Build self-contained Windows x64 package
+        shell: pwsh
+        run: |
+          ./tools/build_release.ps1 -Version 1.4.5 -SelfContained -Out ./out
+
+      - name: Upload ZIP package
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnalyzerFisherOnline-1.4.5-win-x64-fixed
+          path: |
+            out/AnalyzerFisherOnline-1.4.5-win-x64.zip
+            out/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
