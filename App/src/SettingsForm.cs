@@ -234,7 +234,7 @@ namespace FisherLogger
                 RowTo(s2, "Класс «" + SoundBank.ClassNames[i] + "»", row);
             }
             p.Controls.Add(s2);
-            p.Controls.Add(Muted("Звуки хранятся в папке " + SoundBank.Dir + ". «По умолчанию»: для обычного, хорошего и крупного — короткий «буль-дзинь», для трофея — ваш бобёр (если его нет — фанфары)."));
+            p.Controls.Add(Muted("Звуки хранятся в папке " + SoundBank.Dir + ". «По умолчанию»: для обычной, хорошей, крупной и трофейной рыбы используются четыре разных звука. Для трофея — бобёр, если файл есть, иначе фанфары."));
             var prev = new Button { Text = "Показать пример", Width = 200, Height = 34, Margin = new Padding(0, 8, 0, 0) }; Theme.StyleButton(prev, Theme.ButtonPrimary);
             prev.Click += (s, e) => { CollectNotify(); BiteToastManager.Preview(_work.Notify); };
             p.Controls.Add(prev);
