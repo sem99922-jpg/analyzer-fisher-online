@@ -29,7 +29,13 @@ if ($p.ExitCode -ne 0 -or -not (Test-Path "$pub\FisherLogger95.exe")) { throw "p
 # reference data next to the exe (PacketDeepParser.ResolveDefaultDataDir prefers <exe>\data)
 New-Item -ItemType Directory "$pub\data" -Force | Out-Null
 Get-ChildItem $Data -File -Filter *.json | Copy-Item -Destination "$pub\data"
-if (Test-Path "$Data\assets") { robocopy "$Data\assets" "$pub\data\assets" /E /XD location_images /NFL /NDL /NJH /NJS | Out-Null }
+if (Test-Path "$Data\assets") {
+  robocopy "$Data\assets" "$pub\data\assets" /E /XD location_images /NFL /NDL /NJH /NJS | Out-Null
+  $robocopyExit = $LASTEXITCODE
+  if ($robocopyExit -ge 8) { throw "robocopy failed with exit code $robocopyExit" }
+  # Robocopy codes 1-7 indicate success (including copied files), not a build failure.
+  $global:LASTEXITCODE = 0
+}
 
 @"
 Анализатор Fisher Online $Version (FisherLogger) — помощник для The Fisher Online
@@ -62,4 +68,5 @@ if ($Apk) { $apkName = "FisherCompanion-$Version.apk"; Copy-Item $Apk (Join-Path
 $sums | Set-Content (Join-Path $Out 'SHA256SUMS.txt') -Encoding ASCII
 "FisherLogger $Version`n`n- (что нового)`n" | Set-Content (Join-Path $Out 'RELEASE_NOTES.md') -Encoding UTF8
 "OK $zip $([math]::Round((Get-Item $zip).Length/1MB,1)) MB sha256 $h"
+$global:LASTEXITCODE = 0
 
