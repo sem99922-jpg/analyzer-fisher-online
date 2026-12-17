@@ -11,7 +11,8 @@ namespace FisherLogger
     /// Layout of the cmd-1120 byte[] (little-endian):
     ///   rod int32 @0 | flag byte @4 (=1) | weight int32 @5 (g) | klevType: uint16 length @9 + bytes @11 |
     ///   q = 11 + length: accuraty f32 @q | agressive f32 @q+4 | stamina f32 @q+8 | force f32 @q+12 | downShance f32 @q+16 |
-    ///   fishid int32 @q+20 | wkf f32 @q+24 | windex int32 @q+28 | hook_uid int64 @q+32 | end = q+40 (exact length).
+    ///   fishid int32 @q+20 | wkf f32 @q+24 | windex int32 @q+28 | hook_uid int64 @q+32 | known fields end = q+40.
+    ///   Extension bytes after q+40 are allowed (newer protocol builds may append fields); known offsets stay unchanged.
     /// Values are stored raw (units of accuraty/agressive/stamina/force/downShance are not interpreted).
     /// The client multiplies force by its own random variance AFTER reading it; the stored value is the packet value.
     /// </summary>
@@ -32,13 +33,17 @@ namespace FisherLogger
         public int Windex { get; init; }
         public long HookUid { get; init; }
 
-        /// <summary>Strict parse: wrong flag, truncated or over-long payloads return null (nothing is guessed).</summary>
+        /// <summary>
+        /// Parses the confirmed s2c 1120 flag=1 prefix. Truncated payloads are rejected;
+        /// additional trailing fields are ignored so a newer server build does not erase windex.
+        /// No class is inferred from weight.
+        /// </summary>
         public static BiteMetadata? Parse(byte[]? d)
         {
             if (d == null || d.Length < 11 || d[4] != 1) return null;
             int slen = BitConverter.ToUInt16(d, 9);
             int q = 11 + slen;
-            if (d.Length != q + 40) return null;
+            if (q < 11 || q > d.Length - 40) return null;
             string kt;
             try { kt = new UTF8Encoding(false, true).GetString(d, 11, slen); }
             catch (DecoderFallbackException) { return null; }
