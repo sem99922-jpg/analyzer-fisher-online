@@ -118,20 +118,29 @@ namespace FisherLogger
     // ------------------------------------------------------------------ звуки
     public static class SoundBank
     {
-        public const string DefaultBite = "Поклёвка (стандарт).wav", DefaultTrophy = "Трофей — фанфары.wav", MemeTrophy = "Трофей — бобёр (мем).wav";
+        // Four independent defaults. Legacy custom files remain available in the sounds folder.
+        public const string DefaultBite = "Поклёвка — обычная.wav";
+        public const string DefaultGood = "Поклёвка — хорошая.wav";
+        public const string DefaultLarge = "Поклёвка — крупная.wav";
+        public const string DefaultTrophy = "Трофей — фанфары.wav";
+        public const string MemeTrophy = "Трофей — бобёр (мем).wav";
         public static readonly string[] Extensions = { ".wav", ".mp3", ".wma", ".m4a" };
         public static string? DirOverride;
         public static string Dir => DirOverride ?? Path.Combine(AppPaths.BaseDirectory, "sounds");
         public static readonly string[] ClassNames = { "Обычный", "Хороший", "Крупный", "Трофейный" };
+        private static readonly string[] DefaultBites = { DefaultBite, DefaultGood, DefaultLarge };
 
         public static void EnsureDefaults()
         {
             try
             {
                 Directory.CreateDirectory(Dir);
-                string a = Path.Combine(Dir, DefaultBite), b = Path.Combine(Dir, DefaultTrophy);
-                if (!File.Exists(a)) File.WriteAllBytes(a, SynthBite());
-                if (!File.Exists(b)) File.WriteAllBytes(b, SynthFanfare());
+                string[] paths = { Path.Combine(Dir, DefaultBite), Path.Combine(Dir, DefaultGood), Path.Combine(Dir, DefaultLarge) };
+                byte[][] sounds = { SynthBiteNormal(), SynthBiteGood(), SynthBiteLarge() };
+                for (int i = 0; i < paths.Length; i++)
+                    if (!File.Exists(paths[i])) File.WriteAllBytes(paths[i], sounds[i]);
+                string trophy = Path.Combine(Dir, DefaultTrophy);
+                if (!File.Exists(trophy)) File.WriteAllBytes(trophy, SynthFanfare());
             }
             catch { }
         }
@@ -147,17 +156,31 @@ namespace FisherLogger
         {
             cls = Math.Clamp(cls, 0, 3);
             if (setting == "none") return null;
-            if (setting != "default") { var p = Path.Combine(Dir, Path.GetFileName(setting)); if (File.Exists(p)) return p; }
+            if (setting != "default")
+            {
+                var custom = Path.Combine(Dir, Path.GetFileName(setting));
+                if (File.Exists(custom)) return custom;
+            }
+
             EnsureDefaults();
             if (cls == 3)
             {
                 var meme = Path.Combine(Dir, MemeTrophy);
                 return File.Exists(meme) ? meme : Path.Combine(Dir, DefaultTrophy);
             }
+
+            var classSound = Path.Combine(Dir, DefaultBites[cls]);
+            if (File.Exists(classSound)) return classSound;
             return Path.Combine(Dir, DefaultBite);
         }
 
-        public static string DefaultName(int cls) => cls == 3 ? (File.Exists(Path.Combine(Dir, MemeTrophy)) ? MemeTrophy : DefaultTrophy) : DefaultBite;
+        public static string DefaultName(int cls)
+        {
+            cls = Math.Clamp(cls, 0, 3);
+            EnsureDefaults();
+            if (cls == 3) return File.Exists(Path.Combine(Dir, MemeTrophy)) ? MemeTrophy : DefaultTrophy;
+            return DefaultBites[cls];
+        }
 
         /// <summary>Скопировать файл пользователя в папку звуков; вернуть имя.</summary>
         public static string Import(string path)
@@ -171,7 +194,7 @@ namespace FisherLogger
             return name;
         }
 
-        // ---- синтез: короткий «буль-дзинь» для поклёвки и фанфары для трофея (свои, без чужих записей) ----
+        // ---- separate synthesized sounds for the fish classes (no third-party recordings) ----
         private const int Rate = 44100;
         private static byte[] Wav(float[] s)
         {
@@ -198,12 +221,31 @@ namespace FisherLogger
             }
         }
 
-        public static byte[] SynthBite()
+        public static byte[] SynthBite() => SynthBiteNormal();
+
+        public static byte[] SynthBiteNormal()
         {
-            var b = new float[(int)(0.62 * Rate)];
-            Tone(b, 0.00, 0.12, 620, 260, 0.9, 28, new[] { 1.0, 0.2 });          // «буль» — капля
-            Tone(b, 0.10, 0.50, 1318.5, 1318.5, 0.55, 7.5);                       // E6
-            Tone(b, 0.19, 0.42, 1760, 1760, 0.45, 8.5);                            // A6
+            var b = new float[(int)(0.34 * Rate)];
+            Tone(b, 0.00, 0.11, 560, 330, 0.82, 24, new[] { 1.0, 0.18 });
+            Tone(b, 0.13, 0.18, 880, 720, 0.42, 13, new[] { 1.0, 0.12 });
+            return Wav(b);
+        }
+
+        public static byte[] SynthBiteGood()
+        {
+            var b = new float[(int)(0.48 * Rate)];
+            Tone(b, 0.00, 0.10, 740, 740, 0.60, 16, new[] { 1.0, 0.22, 0.06 });
+            Tone(b, 0.15, 0.22, 1174.66, 1318.51, 0.70, 9, new[] { 1.0, 0.28, 0.08 });
+            Tone(b, 0.27, 0.18, 1567.98, 1567.98, 0.35, 10, new[] { 1.0, 0.18 });
+            return Wav(b);
+        }
+
+        public static byte[] SynthBiteLarge()
+        {
+            var b = new float[(int)(0.72 * Rate)];
+            Tone(b, 0.00, 0.15, 420, 260, 0.72, 15, new[] { 1.0, 0.35, 0.12 });
+            Tone(b, 0.16, 0.34, 1046.50, 1318.51, 0.72, 5.5, new[] { 1.0, 0.48, 0.20, 0.08 });
+            Tone(b, 0.36, 0.32, 1760.00, 1567.98, 0.50, 6, new[] { 1.0, 0.30, 0.10 });
             return Wav(b);
         }
 
@@ -316,6 +358,8 @@ namespace FisherLogger
 
         public static BiteToastForm ShowModel(BiteToastModel m, NotifySettings s, bool sound, bool draggable = false, int? durationMs = null)
         {
+            s ??= new NotifySettings();
+            s.Normalize();
             var bmp = BiteToastRenderer.Render(m, s.Style, s.Scale);
             var wa = TargetScreen().WorkingArea;
             var loc = Place(m.Slot, bmp.Size, s, wa);
@@ -327,8 +371,15 @@ namespace FisherLogger
             f.Show();
             if (sound && s.SoundEnabled)
             {
-                int cls = m.Windex ?? 0;
-                try { MciAudio.Play(SoundBank.Resolve(cls, s.Sounds[cls]), s.Volume, s.MaxSoundSec * 1000); } catch (Exception ex) { Log?.Invoke("[SOUND] " + ex.Message); }
+                if (m.Windex is int cls && cls >= 0 && cls <= 3)
+                {
+                    try { MciAudio.Play(SoundBank.Resolve(cls, s.Sounds[cls]), s.Volume, s.MaxSoundSec * 1000); }
+                    catch (Exception ex) { Log?.Invoke("[SOUND] " + ex.Message); }
+                }
+                else
+                {
+                    Log?.Invoke("[SOUND] bite class missing from packet — class sound skipped");
+                }
             }
             Log?.Invoke("[NOTIFY] удочка " + (m.Slot + 1) + ": " + m.Fish + " " + m.Weight + " г" + (m.Windex.HasValue ? ", класс " + m.Windex : "") + " @" + loc.X + "," + loc.Y);
             return f;
