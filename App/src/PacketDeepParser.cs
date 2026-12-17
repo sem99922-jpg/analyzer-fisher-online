@@ -249,7 +249,7 @@ namespace FisherLogger
             public uint? CatchUid { get; set; }   // NEXT-112: CATCH_SUMMARY blob+4 = event identity
             public long? CastId { get; set; }     // NEXT-ANALYTICS-04: casts.id proven for this summary (else null)
             public uint? Windex { get; set; }   // NEXT-88: size class 0-3
-            public BiteMetadata? Bite { get; set; }   // NEXT-BITE-IMPLEMENT-01: full s2c 1120 flag=1 payload (strict parse)
+            public BiteMetadata? Bite { get; set; }   // NEXT-BITE-IMPLEMENT-01: confirmed fields of s2c 1120 flag=1 (extension-safe parse)
             public float? Shance { get; set; }        // NEXT-BITE-IMPLEMENT-01: s2c 1120 flag=0 raw float (semantics UNVERIFIED)
             public float? CoordZ { get; set; }
             public uint? TailFlag { get; set; }
@@ -1197,14 +1197,23 @@ namespace FisherLogger
                     int weight = BitConverter.ToInt32(data, 5);
                     int slen = BitConverter.ToUInt16(data, 9);
                     int? fishId = null;
-                    if (weight > 0 && weight <= 200_000 && slen >= 0 && 11 + slen + 20 + 4 <= data.Length)
+                    if (weight > 0 && weight <= 200_000 && 11 + slen + 20 + 4 <= data.Length)
                         fishId = BitConverter.ToInt32(data, 11 + slen + 20);
+                    // VSFT cmd=1120 flag=1 uses the same confirmed metadata layout.
+                    var meta = BiteMetadata.Parse(data);
+                    if (meta != null && (meta.Rod != rod || meta.Weight != weight || meta.FishId != fishId.GetValueOrDefault()))
+                        meta = null;
+                    if (meta == null)
+                        Report("[BITE] VSFT s2c 1120 flag=1: metadata class unavailable (length " + data.Length + ")");
+
                     var ev = new DeepCatchData
                     {
                         Timestamp = timestamp, PacketLength = data.Length, MessageType = "BITE_1120", IsClientPacket = false,
                         RodIndex = rod, Weight = weight > 0 && weight <= 200_000 ? (uint)weight : null,
                         FishLangId = fishId is > 0 and < 100_000 ? (uint)fishId.Value : null,
-                        RawText = "vsft bite rod=" + rod + " weight=" + weight
+                        Windex = meta != null ? (uint)meta.Windex : null,
+                        Bite = meta,
+                        RawText = "vsft bite rod=" + rod + " weight=" + weight + (meta != null ? " windex=" + meta.Windex : " windex=?")
                     };
                     BiteInFullCatchDetected?.Invoke(ev);
                     list.Add(ev);
