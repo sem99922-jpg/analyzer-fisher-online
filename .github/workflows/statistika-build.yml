@@ -18,14 +18,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
-      - name: Publish self-contained Windows x64
-        run: dotnet publish STATISTIKA/STATISTIKA.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
-      - name: Package
+      - name: Publish self-contained Windows x64 (all runtime files)
+        run: dotnet publish STATISTIKA/STATISTIKA.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o publish
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build Windows installer
         shell: pwsh
         run: |
           Copy-Item STATISTIKA/README_RU.txt publish/ИНСТРУКЦИЯ.txt
-          Compress-Archive -Path publish/* -DestinationPath STATISTIKA-win-x64.zip -Force
+          & "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe" STATISTIKA/installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed: $LASTEXITCODE" }
       - uses: actions/upload-artifact@v4
         with:
-          name: STATISTIKA-win-x64
-          path: STATISTIKA-win-x64.zip
+          name: STATISTIKA-Setup-win-x64
+          path: Output/STATISTIKA-Setup-0.2.1.exe
