@@ -27,6 +27,8 @@ public sealed class MainForm : Form
         string app=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"STATISTIKA");
         _store=new Store(Path.Combine(app,"statistika.db"));
         BuildUi();LoadAdapters();LoadHistory();
+        _parser.BiteInFullCatchDetected += HandleGameEvent;
+        _parser.Diagnostics += message => { if (IsHandleCreated) BeginInvoke(new Action(() => _status.Text = message)); };
         _start.Click+=(_,_)=>StartCapture();_stop.Click+=(_,_)=>StopCapture();_export.Click+=(_,_)=>ExportCsv();FormClosing+=(_,_)=>StopCapture();
     }
     private void BuildUi()
@@ -78,10 +80,12 @@ public sealed class MainForm : Form
     }
     private void HandleGameEvent(PacketDeepParser.DeepCatchData ev)
     {
-        string type=ev.MessageType switch{"FULL_CATCH"=>"Улов","CATCH_SUMMARY"=>"Улов","BITE_1120" or "EARLY_BITE_1120"=>"Поклёвка","EMPTY_BITE_1122"=>"Поклёвка без улова",_=>""};
+        string type=ev.MessageType switch{"FULL_CATCH" or "CATCH_SUMMARY"=>"Улов","BITE_1120" or "EARLY_BITE_1120"=>"Поклёвка","EMPTY_BITE_1122"=>"Поклёвка без улова","HOOK_1125"=>"Подсечка",_=>""};
         if(type.Length==0)return;
         string fish=ev.FishName??_parser.GetFish(ev.FishLangId)?.Name??(ev.FishLangId.HasValue?$"Рыба ID {ev.FishLangId}":"Не определена");
-        string bait=ev.BaitName??"";if(string.IsNullOrWhiteSpace(bait)&&ev.BaitId.HasValue)bait=_parser.GetItem(ev.BaitId)?.Name??$"Предмет ID {ev.BaitId}";
+        string bait=ev.BaitName??"";uint? baitItemId=ev.BaitId;
+        if(!baitItemId.HasValue&&ev.BaitUid.HasValue&&_parser.UidToItemId.TryGetValue(ev.BaitUid.Value,out uint mappedItemId))baitItemId=mappedItemId;
+        if(string.IsNullOrWhiteSpace(bait)&&baitItemId.HasValue)bait=_parser.GetItem(baitItemId)?.Name??$"Предмет ID {baitItemId}";
         if(string.IsNullOrWhiteSpace(bait)&&ev.BaitUid.HasValue)bait=$"UID {ev.BaitUid}";if(string.IsNullOrWhiteSpace(bait))bait="Не определена";
         string location=_parser.GetLocation(ev.LocationId)?.Name??(ev.LocationId.HasValue?$"Локация ID {ev.LocationId}":"Не определена");
         string coords=ev.CastX.HasValue&&ev.CastY.HasValue?$"X {ev.CastX:0.##}; Y {ev.CastY:0.##}":ev.PlayerX.HasValue&&ev.PlayerY.HasValue?$"X {ev.PlayerX:0.##}; Y {ev.PlayerY:0.##}":"Не определены";
