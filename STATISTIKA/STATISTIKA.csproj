@@ -7,16 +7,17 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>STATISTIKA</AssemblyName>
     <RootNamespace>Statistika</RootNamespace>
-    <Version>0.1.1</Version>
-    <Product>СТАТИСТИКА Fisher Online</Product>
-    <AssemblyTitle>СТАТИСТИКА Fisher Online</AssemblyTitle>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>0.2.0</Version>
+    <Product>СТАТИСТИКА — Fisher Online</Product>
+    <AssemblyTitle>СТАТИСТИКА — Fisher Online</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../App/FisherLogger95.csproj" />
     <PackageReference Include="SharpPcap" Version="6.3.1" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="Data\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Data/*.json" Link="Data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
