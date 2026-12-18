@@ -1,0 +1,29 @@
+name: Build STATISTIKA Windows
+on:
+  push:
+    branches: [statistika-test]
+    paths:
+      - "STATISTIKA/**"
+      - ".github/workflows/statistika-build.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Publish self-contained Windows x64
+        run: dotnet publish STATISTIKA/STATISTIKA.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - name: Package
+        shell: pwsh
+        run: |
+          Copy-Item STATISTIKA/README_RU.txt publish/ИНСТРУКЦИЯ.txt
+          Compress-Archive -Path publish/* -DestinationPath STATISTIKA-win-x64.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STATISTIKA-win-x64
+          path: STATISTIKA-win-x64.zip
