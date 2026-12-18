@@ -18,6 +18,9 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Remove="src/GamePacketReader.cs;src/LocalCatalog.cs;src/Models.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="../Data/*.json" Link="Data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
