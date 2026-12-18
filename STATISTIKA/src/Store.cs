@@ -1,37 +1,28 @@
 using Microsoft.Data.Sqlite;
 namespace Statistika;
+public sealed record LogRow(string Key,DateTime At,string Location,string Fish,string Bait,string EventType,string Coordinates,int WeightGrams,string Evidence);
 public sealed class Store
 {
     private readonly string _connection;
-    public Store(string file)
+    public Store(string path)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        _connection=$"Data Source={file}";
-        using var c=new SqliteConnection(_connection); c.Open();
-        using var cmd=c.CreateCommand();
-        cmd.CommandText="""
-        CREATE TABLE IF NOT EXISTS events(
-          id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, location TEXT, location_id INTEGER,
-          fish TEXT, fish_id INTEGER, bait TEXT, bait_uid INTEGER, bait_kind TEXT,
-          coordinates TEXT, weight_grams INTEGER, event_type TEXT, evidence TEXT);
-        """;
-        cmd.ExecuteNonQuery();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        _connection=new SqliteConnectionStringBuilder{DataSource=path}.ToString();
+        using var c=new SqliteConnection(_connection);c.Open();
+        using var q=c.CreateCommand();q.CommandText="CREATE TABLE IF NOT EXISTS events(event_key TEXT PRIMARY KEY,at TEXT NOT NULL,location TEXT NOT NULL,fish TEXT NOT NULL,bait TEXT NOT NULL,event_type TEXT NOT NULL,coordinates TEXT NOT NULL,weight INTEGER NOT NULL,evidence TEXT NOT NULL)";q.ExecuteNonQuery();
     }
-    public void Add(CatchRecord r)
+    public bool Add(LogRow r)
     {
-        using var c=new SqliteConnection(_connection); c.Open(); using var cmd=c.CreateCommand();
-        cmd.CommandText="INSERT INTO events(at,location,location_id,fish,fish_id,bait,bait_uid,bait_kind,coordinates,weight_grams,event_type,evidence) VALUES($at,$l,$li,$f,$fi,$b,$bu,$bk,$co,$w,$e,$ev)";
-        cmd.Parameters.AddWithValue("$at",r.At.ToString("O")); cmd.Parameters.AddWithValue("$l",r.Location); cmd.Parameters.AddWithValue("$li",r.LocationId);
-        cmd.Parameters.AddWithValue("$f",r.Fish); cmd.Parameters.AddWithValue("$fi",r.FishId); cmd.Parameters.AddWithValue("$b",r.Bait);
-        cmd.Parameters.AddWithValue("$bu",r.BaitUid); cmd.Parameters.AddWithValue("$bk",r.BaitKind); cmd.Parameters.AddWithValue("$co",r.Coordinates);
-        cmd.Parameters.AddWithValue("$w",r.WeightGrams); cmd.Parameters.AddWithValue("$e",r.EventType); cmd.Parameters.AddWithValue("$ev",r.Evidence); cmd.ExecuteNonQuery();
+        using var c=new SqliteConnection(_connection);c.Open();using var q=c.CreateCommand();
+        q.CommandText="INSERT OR IGNORE INTO events VALUES($k,$at,$l,$f,$b,$t,$c,$w,$e)";
+        q.Parameters.AddWithValue("$k",r.Key);q.Parameters.AddWithValue("$at",r.At.ToString("O"));q.Parameters.AddWithValue("$l",r.Location);q.Parameters.AddWithValue("$f",r.Fish);q.Parameters.AddWithValue("$b",r.Bait);q.Parameters.AddWithValue("$t",r.EventType);q.Parameters.AddWithValue("$c",r.Coordinates);q.Parameters.AddWithValue("$w",r.WeightGrams);q.Parameters.AddWithValue("$e",r.Evidence);
+        return q.ExecuteNonQuery()>0;
     }
-    public List<CatchRecord> GetAll()
+    public List<LogRow> GetAll()
     {
-        var rows=new List<CatchRecord>(); using var c=new SqliteConnection(_connection); c.Open(); using var cmd=c.CreateCommand();
-        cmd.CommandText="SELECT id,at,location,location_id,fish,fish_id,bait,bait_uid,bait_kind,coordinates,weight_grams,event_type,evidence FROM events ORDER BY id DESC";
-        using var r=cmd.ExecuteReader();
-        while(r.Read()) rows.Add(new CatchRecord{Id=r.GetInt64(0),At=DateTime.Parse(r.GetString(1)),Location=r.GetString(2),LocationId=r.GetInt32(3),Fish=r.GetString(4),FishId=r.GetInt32(5),Bait=r.GetString(6),BaitUid=r.GetInt64(7),BaitKind=r.GetString(8),Coordinates=r.GetString(9),WeightGrams=r.GetInt32(10),EventType=r.GetString(11),Evidence=r.GetString(12)});
+        var rows=new List<LogRow>();using var c=new SqliteConnection(_connection);c.Open();using var q=c.CreateCommand();
+        q.CommandText="SELECT event_key,at,location,fish,bait,event_type,coordinates,weight,evidence FROM events ORDER BY at DESC";
+        using var r=q.ExecuteReader();while(r.Read())rows.Add(new(r.GetString(0),DateTime.Parse(r.GetString(1)),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetString(6),r.GetInt32(7),r.GetString(8)));
         return rows;
     }
 }
