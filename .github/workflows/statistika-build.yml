@@ -1,7 +1,7 @@
 name: Build STATISTIKA Windows
 on:
   push:
-    branches: [statistika-test]
+    branches: [statistika-test, statistika-simple]
     paths:
       - "STATISTIKA/**"
       - ".github/workflows/statistika-build.yml"
