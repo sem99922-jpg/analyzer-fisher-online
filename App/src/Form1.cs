@@ -690,17 +690,17 @@ namespace FisherLogger
                         }
                     }
                     // NEW-PROTOCOL: водоём приходит прямо в протоколе (в новом логе игры TFBase_N больше нет)
-                    else if (f.Command == 160 && f.Body.Length >= 8)
+                    else if ((f.Command == 160 || f.Command == 150) && f.Body.Length >= 4)
                     {
-                        uint wb = BitConverter.ToUInt32(f.Body, 0);
-                        int locid = BitConverter.ToInt32(f.Body, 4);
-                        ApplyVsftLocation(wb, locid);
-                    }
-                    else if (f.Command == 150 && f.Body.Length >= 42)
-                    {
-                        uint wb = BitConverter.ToUInt32(f.Body, 0);
-                        int locid = (int)BitConverter.ToUInt32(f.Body, 38);
-                        ApplyVsftLocation(wb, locid);
+                        // Новые сборки игры меняли служебный префикс событий локации.
+                        // Не считаем первые 4 байта безусловным location_id: ищем ID,
+                        // который действительно присутствует в реестре карт. Это исключает
+                        // принятие длины/флага пакета за номер водоёма.
+                        uint wb = ReadKnownMapId(f.Body);
+                        int locid = f.Command == 160 && f.Body.Length >= 8
+                            ? BitConverter.ToInt32(f.Body, 4)
+                            : (f.Command == 150 && f.Body.Length >= 42 ? BitConverter.ToInt32(f.Body, 38) : 0);
+                        if (wb > 0) ApplyVsftLocation(wb, locid);
                     }
                     return;
                 }
@@ -739,6 +739,28 @@ namespace FisherLogger
                 }
             }
             catch { }
+        }
+
+        /// <summary>
+        /// Находит location_id в событии нового протокола. В разных ревизиях VSFT
+        /// перед полями события встречаются дополнительные служебные слова.
+        /// Принимаем только ID, реально зарегистрированный как карта водоёма.
+        /// </summary>
+        private static uint ReadKnownMapId(byte[] body)
+        {
+            if (body == null || body.Length < 4) return 0;
+            // Сначала проверяем исторически ожидаемое смещение, затем остальные
+            // 32-битные границы заголовка/тела (до 64 байт).
+            if (MapRegistry.Get(BitConverter.ToUInt32(body, 0)) != null)
+                return BitConverter.ToUInt32(body, 0);
+            int limit = Math.Min(body.Length - 3, 64);
+            for (int offset = 4; offset < limit; offset += 4)
+            {
+                uint candidate = BitConverter.ToUInt32(body, offset);
+                if (candidate > 0 && MapRegistry.Get(candidate) != null)
+                    return candidate;
+            }
+            return 0;
         }
 
         /// <summary>NEW-PROTOCOL: применить водоём/точку из нового протокола (s2c 160/150) или из проверки снасти (c2s 1120).</summary>
