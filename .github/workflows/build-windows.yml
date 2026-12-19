@@ -23,10 +23,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
-      - name: Build self-contained Windows x64 package
+      - name: Build framework-dependent Windows x64 package (uses installed .NET 9 Desktop Runtime)
         shell: pwsh
         run: |
-          ./tools/build_release.ps1 -Version 1.4.6 -SelfContained -Out ./out
+          ./tools/build_release.ps1 -Version 1.4.6 -Out ./out
       - name: Upload ZIP package
         uses: actions/upload-artifact@v4
         with:
