@@ -214,7 +214,13 @@ namespace FisherLogger
         private void NuMiniHook()
         {
             if (_overlay == null) return;
+            // RADAR-FIX-04: сбрасываем старые настройки клавиши от прежнего оверлея.
+            _overlay.Settings.HotkeyEnabled = true;
+            _overlay.Settings.HotkeyKey = (int)Keys.OemPipe;
+            _overlay.Settings.HotkeyModifiers = 0;
+            _overlay.Settings.Save(Log);
             _overlay.ReplacementActive = () => NewUiOn;
+            _overlay.ApplyHotkey();
             _overlay.ReplacementVisible = () => _nuMini?.Visible ?? false;
             _overlay.ReplacementShow = show =>
             {
