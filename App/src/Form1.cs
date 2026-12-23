@@ -1962,6 +1962,34 @@ namespace FisherLogger
             // NEXT-115: per-cast snapshot (coordinates of THIS cast) for the catch of the same rod.
             if (ev.RodIndex.HasValue)
                 _deepSession.RegisterCast(ev.RodIndex.Value, id, ev.CastX, ev.CastY, ev.CastZ, ev.Timestamp);
+            // RADAR-01: live point analysis after a confirmed cast packet.
+            try { ShowUnderwaterRadar(ev); } catch (Exception ex) { Log("[RADAR] " + ex.Message); }
+        }
+
+        private UnderwaterRadarForm? _underwaterRadar;
+
+        private void ShowUnderwaterRadar(PacketDeepParser.DeepCatchData ev)
+        {
+            if (!ev.CastX.HasValue || !ev.CastZ.HasValue) return;
+            uint? loc = _currentBaseId is int baseId && baseId > 0 ? (uint)baseId : (ev.BaseId ?? ev.LocationId);
+            if (!loc.HasValue) return;
+            void show()
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                try
+                {
+                    if (_underwaterRadar == null || _underwaterRadar.IsDisposed)
+                    {
+                        _underwaterRadar = new UnderwaterRadarForm(_deepParser, AppPaths.CatchDb);
+                        _underwaterRadar.FormClosed += (_, _) => _underwaterRadar = null;
+                    }
+                    _underwaterRadar.UpdatePoint(loc.Value, ev.CastX.Value, ev.CastZ.Value);
+                    if (!_underwaterRadar.Visible) _underwaterRadar.Show(this);
+                    else { _underwaterRadar.WindowState = FormWindowState.Normal; _underwaterRadar.Activate(); }
+                }
+                catch (Exception ex) { Log("[RADAR] окно не открыто: " + ex.Message); }
+            }
+            if (InvokeRequired) BeginInvoke((Action)show); else show();
         }
 
         // NEXT-DATA-01: rod uid → its latest cast (from the cast's tackle snapshot), used only to link c2s 1112 to that cast
