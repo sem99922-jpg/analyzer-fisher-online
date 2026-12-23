@@ -26,7 +26,14 @@ jobs:
       - name: Build framework-dependent Windows x64 package (uses installed .NET 9 Desktop Runtime)
         shell: pwsh
         run: |
-          ./tools/build_release.ps1 -Version 1.4.6 -Out ./out
+          try {
+            ./tools/build_release.ps1 -Version 1.4.6 -Out ./out
+          } catch {
+            if (Test-Path ./out/publish_1.4.6.log) {
+              Get-Content ./out/publish_1.4.6.log
+            }
+            throw
+          }
       - name: Upload ZIP package
         uses: actions/upload-artifact@v4
         with:
