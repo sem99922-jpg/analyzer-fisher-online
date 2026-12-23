@@ -220,7 +220,7 @@ namespace FisherLogger
             _overlay.Settings.HotkeyModifiers = 0;
             _overlay.Settings.Save(Log);
             _overlay.ReplacementActive = () => NewUiOn;
-            _overlay.ApplyHotkey();
+            _overlay.ApplyHotkey(); // Ensure the global key is registered after enabling the replacement UI.
             _overlay.ReplacementVisible = () => _nuMini?.Visible ?? false;
             _overlay.ReplacementShow = show =>
             {
