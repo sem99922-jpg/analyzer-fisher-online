@@ -170,22 +170,6 @@ namespace FisherLogger
             int want = Math.Min(x0 + 26, Screen.FromControl(this).WorkingArea.Width - 20);
             if (Math.Abs(want - Width) > 6) Width = want;
         }
-        protected override void OnMouseUp(MouseEventArgs e)
-        {
-            if (e.Button == MouseButtons.Left && _hide.Contains(e.Location)) { HideMe?.Invoke(); return; }
-            if (e.Button == MouseButtons.Left)
-            {
-                var hit = _rowHitRects.FirstOrDefault(x => x.Bounds.Contains(e.Location));
-                if (hit.Bounds != Rectangle.Empty)
-                {
-                    SelectedSlot = hit.Slot;
-                    RodSelected?.Invoke(hit.Slot);
-                    Invalidate();
-                    return;
-                }
-            }
-            base.OnMouseUp(e);
-        }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(NuTheme.Ground);
@@ -445,10 +429,25 @@ namespace FisherLogger
         public event Action<int>? RodSelected;
         private Rectangle _hide;
         private readonly List<(Rectangle Bounds, int Slot)> _rowHitRects = new();
-        public int? SelectedSlot { get; set; }
+        public int? SelectedSlot;
         protected override Rectangle StripRect => new(0, 0, Width - 30, StripH);
         public NuRodsPiece() { Size = new Size(260, 200); }
-        protected override void OnMouseUp(MouseEventArgs e) { if (e.Button == MouseButtons.Left && _hide.Contains(e.Location)) { HideMe?.Invoke(); return; } base.OnMouseUp(e); }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && _hide.Contains(e.Location)) { HideMe?.Invoke(); return; }
+            if (e.Button == MouseButtons.Left)
+            {
+                var hit = _rowHitRects.FirstOrDefault(x => x.Bounds.Contains(e.Location));
+                if (hit.Bounds != Rectangle.Empty)
+                {
+                    SelectedSlot = hit.Slot;
+                    RodSelected?.Invoke(hit.Slot);
+                    Invalidate();
+                    return;
+                }
+            }
+            base.OnMouseUp(e);
+        }
 
         /// <summary>До 5 последних «тронул наживку» по ВСЕМ удочкам (свежие — первыми).</summary>
         public static List<(int Slot, uint Fish, int Weight)> Touched(NuMapData? d)
