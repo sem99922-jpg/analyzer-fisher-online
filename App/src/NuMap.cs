@@ -78,6 +78,21 @@ namespace FisherLogger
                 }
             }
             catch { }
+            // RADAR-FIX-04: координаты точки заброса берём из проверенной таблицы casts.
+            // SessionCoach.Setup.X/Z часто пусты, хотя маркер заброса уже есть на радаре.
+            foreach (var cast in d.Casts.Where(c => c.Active && c.Rod >= 0).OrderByDescending(c => c.Time))
+            {
+                var rod = d.Rods.FirstOrDefault(r => r.Slot == cast.Rod);
+                if (rod == null)
+                {
+                    rod = new NuRod { Slot = cast.Rod, Active = true };
+                    d.Rods.Add(rod);
+                }
+                rod.X = cast.X;
+                rod.Z = cast.Z;
+                rod.Active = true;
+            }
+            d.Rods = d.Rods.OrderBy(r => r.Slot).ToList();
             Enrich(d.Spots, d.LocationId, db, d.Catches, now);
             return d;
         }
