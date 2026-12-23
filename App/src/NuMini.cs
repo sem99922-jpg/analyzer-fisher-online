@@ -170,7 +170,22 @@ namespace FisherLogger
             int want = Math.Min(x0 + 26, Screen.FromControl(this).WorkingArea.Width - 20);
             if (Math.Abs(want - Width) > 6) Width = want;
         }
-        protected override void OnMouseUp(MouseEventArgs e) { if (e.Button == MouseButtons.Left && _hide.Contains(e.Location)) { HideMe?.Invoke(); return; } base.OnMouseUp(e); }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && _hide.Contains(e.Location)) { HideMe?.Invoke(); return; }
+            if (e.Button == MouseButtons.Left)
+            {
+                var hit = _rowHitRects.FirstOrDefault(x => x.Bounds.Contains(e.Location));
+                if (hit.Bounds != Rectangle.Empty)
+                {
+                    SelectedSlot = hit.Slot;
+                    RodSelected?.Invoke(hit.Slot);
+                    Invalidate();
+                    return;
+                }
+            }
+            base.OnMouseUp(e);
+        }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(NuTheme.Ground);
@@ -194,6 +209,7 @@ namespace FisherLogger
         public Func<NuMapData?>? DataSource;
         public Func<PlayerPose?>? PoseSource;
         public Func<int?>? RodSlot;          // circles of this rod's tackle
+        public int? SelectedRodSlot;
         public Func<int>? MinLevel;
         /// <summary>UI-02/5: places from old catches (same filter as the big map); null — layer off.</summary>
         public Func<List<NuPlace>?>? Places;
@@ -234,6 +250,43 @@ namespace FisherLogger
 
         public PointF W2S(double x, double z, double cx, double cz, double scale, Rectangle map) =>
             new((float)(map.X + map.Width / 2.0 + (x - cx) * scale), (float)(map.Y + map.Height / 2.0 - (z - cz) * scale));
+
+        private void DrawBottomPatch(Graphics g, uint locationId, OverlayCastMark cast, double cx, double cz, double scale, Rectangle map)
+        {
+            // 12×12 м вокруг точки: 5×5 ячеек из проверенной сетки глубин.
+            const double cellM = 2.4;
+            float cellPx = (float)Math.Max(2.0, cellM * scale);
+            bool selected = SelectedRodSlot == cast.Rod;
+            Color edge = cast.Rod switch
+            {
+                0 => Color.FromArgb(0x43, 0xD6, 0xC5),
+                1 => Color.FromArgb(0xFF, 0xC0, 0x58),
+                2 => Color.FromArgb(0xB9, 0x9B, 0xFF),
+                _ => NuTheme.Soft
+            };
+            for (int iz = -2; iz <= 2; iz++)
+            for (int ix = -2; ix <= 2; ix++)
+            {
+                double x = cast.X + (ix + 0.5) * cellM;
+                double z = cast.Z + (iz + 0.5) * cellM;
+                if (Bathymetry.DepthAt(locationId, x, z) is not double depth) continue;
+                var p = W2S(x, z, cx, cz, scale, map);
+                int band = depth < 2 ? 0 : depth < 5 ? 1 : depth < 10 ? 2 : 3;
+                Color fill = band switch
+                {
+                    0 => Color.FromArgb(selected ? 112 : 78, 0xB8, 0xE7, 0xF2),
+                    1 => Color.FromArgb(selected ? 122 : 86, 0x65, 0xB8, 0xD7),
+                    2 => Color.FromArgb(selected ? 132 : 94, 0x35, 0x83, 0xB7),
+                    _ => Color.FromArgb(selected ? 142 : 102, 0x18, 0x50, 0x82)
+                };
+                using var brush = new SolidBrush(fill);
+                g.FillRectangle(brush, p.X - cellPx / 2, p.Y - cellPx / 2, cellPx + 0.5f, cellPx + 0.5f);
+            }
+            var center = W2S(cast.X, cast.Z, cx, cz, scale, map);
+            float radius = (float)Math.Max(7, 6 * scale);
+            using var outline = new Pen(Color.FromArgb(selected ? 255 : 190, edge), selected ? 2.8f : 1.5f);
+            g.DrawEllipse(outline, center.X - radius, center.Y - radius, radius * 2, radius * 2);
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -313,20 +366,26 @@ namespace FisherLogger
                     using (var pn = new Pen(Color.FromArgb((int)(220 * fresh), col), 1.4f)) g.DrawEllipse(pn, pt.X - r12, pt.Y - r12, 2 * r12, 2 * r12);
                     if (sp.Level == 2) Outlined(g, NuMapView.LevelLabel(sp), fl, new PointF(pt.X, pt.Y - 6), Color.FromArgb(0xFF, 0xE2, 0xCC), true);
                 }
-                // bait in the water
-                foreach (var k in d.Casts.Where(k => k.Active))
+                // Для каждой активной удочки — своя мини-зона глубин вокруг точки заброса.
+                foreach (var k in d.Casts.Where(k => k.Active).OrderBy(k => k.Rod))
                 {
+                    if (d.LocationId is uint waterId) DrawBottomPatch(g, waterId, k, cx, cz, scale, map);
                     var p = W2S(k.X, k.Z, cx, cz, scale, map);
-                    var col = k.State is "bite" or "hook" ? NuTheme.Accent : Color.FromArgb(0xE8, 0xEF, 0xEC);
-                    using (var b = new SolidBrush(NuTheme.Bar)) g.FillEllipse(b, p.X - 6, p.Y - 6, 12, 12);
-                    using (var pn = new Pen(col, 1.5f)) g.DrawEllipse(pn, p.X - 6, p.Y - 6, 12, 12);
-                    using var fn = NuTheme.F(7f, FontStyle.Bold);
-                    TextRenderer.DrawText(g, (k.Rod + 1).ToString(CultureInfo.InvariantCulture), fn, new Rectangle((int)p.X - 6, (int)p.Y - 6, 12, 12), col, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                    if (d.LocationId is uint waterId && Bathymetry.DepthAt(waterId, k.X, k.Z) is double rodDepth)
+                    bool selected = SelectedRodSlot == k.Rod;
+                    var col = k.Rod switch
                     {
-                        string depthText = rodDepth.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м";
-                        Outlined(g, depthText, fn, new PointF(p.X + 8, p.Y - 5), NuTheme.Text);
-                    }
+                        0 => Color.FromArgb(0x43, 0xD6, 0xC5),
+                        1 => Color.FromArgb(0xFF, 0xC0, 0x58),
+                        2 => Color.FromArgb(0xB9, 0x9B, 0xFF),
+                        _ => NuTheme.Soft
+                    };
+                    float mark = selected ? 8.5f : 6.5f;
+                    using (var b = new SolidBrush(NuTheme.Bar)) g.FillEllipse(b, p.X - mark, p.Y - mark, mark * 2, mark * 2);
+                    using (var pn = new Pen(col, selected ? 2.8f : 1.6f)) g.DrawEllipse(pn, p.X - mark, p.Y - mark, mark * 2, mark * 2);
+                    using var fn = NuTheme.F(7.5f, FontStyle.Bold);
+                    TextRenderer.DrawText(g, (k.Rod + 1).ToString(CultureInfo.InvariantCulture), fn,
+                        new Rectangle((int)p.X - 7, (int)p.Y - 7, 14, 14), col,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
                 // last catch with its coordinates right on the map
                 if (lastCatch != null)
@@ -336,15 +395,7 @@ namespace FisherLogger
                     p = new PointF(Math.Clamp(p.X, map.X + 6, map.Right - 6), Math.Clamp(p.Y, map.Y + 6, map.Bottom - 6));
                     using (var b = new SolidBrush(Color.FromArgb(0x8F, 0xE3, 0xA8))) g.FillEllipse(b, p.X - 4.5f, p.Y - 4.5f, 9, 9);
                     using (var pn = new Pen(NuTheme.Bar, 1.5f)) g.DrawEllipse(pn, p.X - 4.5f, p.Y - 4.5f, 9, 9);
-                    string grid = Grid(d.LocationId, lastCatch.X.Value, lastCatch.Z.Value) + (inside ? "" : " →");
-                    string what = lastCatch.Fish.ToLowerInvariant() + " " + lastCatch.Weight + " г";
-                    using var fs = NuTheme.F(7.5f);
-                    float tx = p.X + 8, wmax = Math.Max(g.MeasureString(grid, fb).Width, g.MeasureString(what, fs).Width);
-                    if (tx + wmax > map.Right - 4) tx = p.X - 8 - wmax;
-                    tx = Math.Clamp(tx, map.X + 4, Math.Max(map.X + 4, map.Right - 4 - wmax));
-                    float ty = Math.Clamp(p.Y - 14, map.Y + 2, map.Bottom - 28);
-                    Outlined(g, grid, fb, new PointF(tx, ty), NuTheme.Text);
-                    Outlined(g, what, fs, new PointF(tx, ty + 13), Color.FromArgb(0xD6, 0xF5, 0xE0));
+                    // Исторический улов оставляем точкой без длинной подписи — она закрывала маркеры снастей.
                 }
                 // you
                 if (pose != null)
@@ -359,7 +410,8 @@ namespace FisherLogger
                     using (var b = new SolidBrush(NuTheme.Accent)) g.FillEllipse(b, s.X - 5.5f, s.Y - 5.5f, 11, 11);
                     using (var pn = new Pen(Color.FromArgb(0xFF, 0xF4, 0xEA), 1.8f)) g.DrawEllipse(pn, s.X - 5.5f, s.Y - 5.5f, 11, 11);
                     double ageMin = (DateTime.Now - pose.Time).TotalMinutes;   // ui01_review3 #10
-                    string you = (ageMin >= 2 ? "вы (" + Math.Floor(ageMin) + " мин) " : "вы ") + Grid(d.LocationId, pose.X, pose.Z); float yw = g.MeasureString(you, fb).Width;
+                    string you = ageMin >= 2 ? "вы · " + Math.Floor(ageMin) + " мин" : "вы";
+                    float yw = g.MeasureString(you, fb).Width;
                     Outlined(g, you, fb, new PointF(Math.Clamp(s.X, map.X + yw / 2 + 2, map.Right - yw / 2 - 2), Math.Min(s.Y + 9, map.Bottom - 30)), Color.FromArgb(0xFF, 0xE2, 0xCC), true);
                     if (Bathymetry.DepthAt(d.LocationId, pose.X, pose.Z) is double dm)
                         Outlined(g, "глубина под вами " + dm.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м", f, new PointF(map.X + 8, map.Bottom - 18), NuTheme.Text);
@@ -390,7 +442,10 @@ namespace FisherLogger
         public Func<NuMapData?>? DataSource;
         public Func<uint?, string>? FishName;
         public event Action? HideMe;
+        public event Action<int>? RodSelected;
         private Rectangle _hide;
+        private readonly List<(Rectangle Bounds, int Slot)> _rowHitRects = new();
+        public int? SelectedSlot { get; set; }
         protected override Rectangle StripRect => new(0, 0, Width - 30, StripH);
         public NuRodsPiece() { Size = new Size(260, 200); }
         protected override void OnMouseUp(MouseEventArgs e) { if (e.Button == MouseButtons.Left && _hide.Contains(e.Location)) { HideMe?.Invoke(); return; } base.OnMouseUp(e); }
@@ -456,6 +511,7 @@ namespace FisherLogger
             var g = e.Graphics; PaintFrame(g, "удочки");
             _hide = new Rectangle(Width - 28, 2, 22, 22); Minus(g, _hide, NuTheme.Muted);
             var d = DataSource?.Invoke();
+            _rowHitRects.Clear();
             using var fb = NuTheme.F(9f, FontStyle.Bold); using var f = NuTheme.F(8.5f); using var fn = NuTheme.F(9f, FontStyle.Bold); using var fp = NuTheme.F(8f, FontStyle.Bold);
             int y = StripH + 8;
             if (d == null || d.Rods.Count == 0)
@@ -466,7 +522,14 @@ namespace FisherLogger
             foreach (var r in d.Rods.Take(3))
             {
                 var row = new Rectangle(8, y, Width - 16, 52);
-                using (var path = NuTheme.Round(row, 8)) { using var b = new SolidBrush(Color.FromArgb(180, 0x1E, 0x31, 0x3B)); g.FillPath(b, path); }
+                _rowHitRects.Add((row, r.Slot));
+                bool selected = SelectedSlot == r.Slot;
+                using (var path = NuTheme.Round(row, 8))
+                {
+                    using var b = new SolidBrush(selected ? Color.FromArgb(220, 0x2B, 0x4A, 0x50) : Color.FromArgb(180, 0x1E, 0x31, 0x3B));
+                    g.FillPath(b, path);
+                    if (selected) { using var pn = new Pen(Color.FromArgb(230, NuTheme.Accent), 1.5f); g.DrawPath(pn, path); }
+                }
                 TextRenderer.DrawText(g, (r.Slot + 1).ToString(CultureInfo.InvariantCulture), fn, new Point(row.X + 8, row.Y + 10), NuTheme.Muted, TextFormatFlags.NoPadding);
                 var (pt, pfg, pbg) = Pill(r);
                 var ps = TextRenderer.MeasureText(g, pt, fp, Size.Empty, TextFormatFlags.NoPadding);
@@ -547,6 +610,7 @@ namespace FisherLogger
             Radar.DataSource = () => Data; Radar.PoseSource = pose; Radar.RodSlot = rodSlot; Radar.MinLevel = () => _ws().NuZoneMinLevel;
             Radar.Places = () => { var w = _ws(); return w.NuPlacesOn && w.NuPlacesMini ? NuPlaces.Peek(Data, NuPlaceFilter.FromSettings(w), () => { try { if (Radar.IsHandleCreated && !Radar.IsDisposed) Radar.BeginInvoke(new Action(Radar.Invalidate)); } catch { } }) : null; };
             Rods.DataSource = () => Data; Rods.FishName = fishName;
+            Rods.RodSelected += slot => { Rods.SelectedSlot = slot; Radar.SelectedRodSlot = slot; Radar.Invalidate(); Rods.Invalidate(); };
             try { Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged; } catch { }
             Header.Water = water;
             foreach (var p in new NuPiece[] { Header, Radar, Rods })
