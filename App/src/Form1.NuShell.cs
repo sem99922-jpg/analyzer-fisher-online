@@ -71,6 +71,7 @@ namespace FisherLogger
         // MAPS-FIX-02: отдельный источник для мини-карты — она всегда показывает ТЕКУЩИЙ водоём.
         private OverlayDataSource? _nuMiniSrc;
         // RADAR-LIVE-01: проверяем изменения забросов/глубины дважды в секунду; тяжёлая сборка защищена _nuMapBusy.
+        // RADAR-LIVE-01 / Analyzer 1.4.7: быстрый цикл обновления точек заброса и состояния радара.
         private readonly System.Windows.Forms.Timer _nuMapTimer = new() { Interval = 500 };
         private bool _nuMapBusy;
 
