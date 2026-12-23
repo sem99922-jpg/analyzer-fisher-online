@@ -70,7 +70,8 @@ namespace FisherLogger
         private OverlayDataSource? _nuSrc;
         // MAPS-FIX-02: отдельный источник для мини-карты — она всегда показывает ТЕКУЩИЙ водоём.
         private OverlayDataSource? _nuMiniSrc;
-        private readonly System.Windows.Forms.Timer _nuMapTimer = new() { Interval = 3000 };
+        // RADAR-LIVE-01: проверяем изменения забросов/глубины дважды в секунду; тяжёлая сборка защищена _nuMapBusy.
+        private readonly System.Windows.Forms.Timer _nuMapTimer = new() { Interval = 500 };
         private bool _nuMapBusy;
 
         private void NuMapInit(NuShellForm shell)
