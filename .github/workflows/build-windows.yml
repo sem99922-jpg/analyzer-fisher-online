@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows:
@@ -34,7 +34,7 @@ jobs:
             }
             throw
           }
-      - name: Upload ZIP package
+      - name: Upload ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: FisherOnlineAnalyzer-2.0-win-x64
@@ -43,3 +43,14 @@ jobs:
             out/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
+      - name: Publish GitHub Release with direct download ZIP
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.4.7
+          name: Analyzer Fisher Online 1.4.7
+          target_commitish: main
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            out/AnalyzerFisherOnline-1.4.7-win-x64.zip
+            out/SHA256SUMS.txt
