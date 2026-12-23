@@ -638,7 +638,8 @@ namespace FisherLogger
         private void ApplyClickThrough(bool ctrl)
         {
             bool through = _ws().MiniPinned && !ctrl;
-            foreach (var p in Pieces) p.SetClickThrough(through);
+            // The rods list remains clickable while pinned so the player can select a rod without unpinning the overlay.
+            foreach (var p in Pieces) p.SetClickThrough(through && !ReferenceEquals(p, Rods));
         }
 
         public void Toggle() { if (Visible) Hide(); else Show(); }
