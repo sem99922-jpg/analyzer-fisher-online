@@ -2039,12 +2039,14 @@ namespace FisherLogger
             SaveRodEvent("hook", ev, isClient: true);
             if (ev.RodIndex.HasValue)
                 _deepSession.RegisterHook(ev.RodIndex.Value, ev.Timestamp); // NEXT-115: freeze this rod's depth
+            NuMiniLiveRodEvent("hook", ev.RodIndex, ev.FishLangId, ev.Weight, ev.Timestamp);
         }
 
         private void OnEmptyBite(PacketDeepParser.DeepCatchData ev)
         {
             if (ev == null) return;
             SaveRodEvent("empty_bite", ev, isClient: false);
+            NuMiniLiveRodEvent("empty_bite", ev.RodIndex, ev.FishLangId, ev.Weight, ev.Timestamp);
         }
 
         private void OnWait(PacketDeepParser.DeepCatchData ev)
@@ -2060,6 +2062,7 @@ namespace FisherLogger
         {
             if (ev == null) return;
             SaveRodEvent("bite", ev, isClient: false);
+            NuMiniLiveRodEvent("bite", ev.RodIndex, ev.FishLangId, ev.Weight, ev.Timestamp);
             try { _checks?.OnResponse("bite", ev.RodIndex, ev.Timestamp == default ? DateTime.Now : ev.Timestamp, null); }
             catch (Exception ex) { Log("[CHECK] ответ не сопоставлен: " + ex.Message); }
         }

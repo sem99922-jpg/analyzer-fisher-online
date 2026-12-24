@@ -209,6 +209,56 @@ namespace FisherLogger
             _nuMapTimer.Tick -= NuMapTick; _nuMapTimer.Tick += NuMapTick; _nuMapTimer.Start();
         }
 
+        // RADAR-LIVE-01: bite/hook events go straight to the visible rod panel.
+        // Do not wait for the next SQLite snapshot; the full snapshot remains the source of truth.
+        private void NuMiniLiveRodEvent(string kind, int? rodSlot, uint? fishId, int? weight, DateTime timestamp)
+        {
+            if (!rodSlot.HasValue) return;
+            var mini = _nuMini;
+            if (mini == null) return;
+            void Apply()
+            {
+                if (!ReferenceEquals(_nuMini, mini) || mini.Radar.IsDisposed) return;
+                var data = mini.Data;
+                if (data == null) return;
+                var rod = data.Rods.FirstOrDefault(r => r.Slot == rodSlot.Value);
+                if (rod == null)
+                {
+                    rod = new NuRod { Slot = rodSlot.Value, Active = true };
+                    data.Rods.Add(rod);
+                    data.Rods = data.Rods.OrderBy(r => r.Slot).ToList();
+                }
+                rod.Active = true;
+                if (kind == "bite")
+                {
+                    rod.Level = 3;
+                    rod.Status = "поклёвка — сигнал сервера получен";
+                }
+                else if (kind == "hook")
+                {
+                    rod.Level = 3;
+                    rod.Status = "рыба на крючке";
+                }
+                else if (kind == "empty_bite" && fishId.HasValue && weight.HasValue)
+                {
+                    var at = timestamp == default ? DateTime.Now : timestamp;
+                    rod.EmptyRecent.Insert(0, (fishId.Value, weight.Value, at));
+                    if (rod.EmptyRecent.Count > 5) rod.EmptyRecent.RemoveRange(5, rod.EmptyRecent.Count - 5);
+                    rod.EmptyFish.Insert(0, (fishId.Value, weight.Value));
+                    if (rod.EmptyFish.Count > 5) rod.EmptyFish.RemoveRange(5, rod.EmptyFish.Count - 5);
+                }
+                mini.Rods.Invalidate();
+                mini.Radar.Invalidate();
+            }
+            try
+            {
+                if (IsHandleCreated && InvokeRequired) BeginInvoke((Action)Apply);
+                else Apply();
+            }
+            catch (InvalidOperationException) { }
+            catch (ObjectDisposedException) { }
+        }
+
         // ---------------- the new in-game minimap replaces the old window in the game ----------------
         private NuMiniMap? _nuMini;
 

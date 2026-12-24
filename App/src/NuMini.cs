@@ -545,7 +545,7 @@ namespace FisherLogger
             }
 
             return center.Value.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) +
-                   " м · рельеф ≈ " + relief;
+                   " м · рельеф ≈ " + relief + " · грунт: " + GroundLabels.TypeName(null);
         }
 
         public static (string text, Color fg, Color bg) Pill(NuRod r)
