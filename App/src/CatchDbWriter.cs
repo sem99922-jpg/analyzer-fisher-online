@@ -1023,14 +1023,14 @@ ON CONFLICT(source_key) WHERE source_key IS NOT NULL DO NOTHING;", _connection);
         private DateTime _researchFlushedAt = DateTime.Now;
 
         /// <summary>DATA-01: сообщение для исследования; пишется пачкой (≥100 шт. или раз в 10 с) одной транзакцией.</summary>
-        public void EnqueueResearch(DateTime ts, bool client, int cmd, byte[] data)
+        public void EnqueueResearch(DateTime ts, bool client, int cmd, byte[] data, string protocol = "")
         {
             if (data == null) return;
             if (!client && cmd == CmdItemPlace) { try { ApplyItemPlace(ts, data); } catch { } }   // TACKLE-01
             bool flush;
             lock (_research)
             {
-                _research.Add((ts, client ? "c2s" : "s2c", cmd, data));
+                _research.Add((ts, string.IsNullOrWhiteSpace(protocol) ? (client ? "c2s" : "s2c") : protocol.Trim().ToLowerInvariant() + (client ? "-c2s" : "-s2c"), cmd, data));
                 flush = _research.Count >= 100 || (DateTime.Now - _researchFlushedAt).TotalSeconds >= 10;
             }
             if (flush) FlushResearch();
