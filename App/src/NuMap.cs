@@ -58,7 +58,16 @@ namespace FisherLogger
             d.Map = snap.Map; d.MapImage = snap.MapImage; d.Casts = snap.Casts;
             // PACKS-05: на карту водоёма попадают только уловы ЭТОГО водоёма (раньше чужие «путешествовали» по координатам).
             d.Catches = snap.Catches.Where(c => !c.LocationId.HasValue || !d.LocationId.HasValue || c.LocationId == d.LocationId).ToList();
-            try { d.Bathy = Bathymetry.Get(d.LocationId); if (d.Bathy is { Implemented: true }) d.BathyImage = Bathymetry.LoadOverlay(d.Bathy); } catch { }
+            try
+            {
+                d.Bathy = Bathymetry.Get(d.LocationId);
+                if (d.Bathy is { Implemented: true })
+                {
+                    d.BathyImage = Bathymetry.LoadOverlay(d.Bathy);
+                    Bathymetry.Preload(d.LocationId); // распаковка/проверка SHA вне UI-потока
+                }
+            }
+            catch { }
             try
             {
                 var coach = SessionCoach.Build(db, null, now, locName);

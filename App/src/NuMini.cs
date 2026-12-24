@@ -194,6 +194,8 @@ namespace FisherLogger
         public Func<PlayerPose?>? PoseSource;
         public Func<int?>? RodSlot;          // circles of this rod's tackle
         public int? SelectedRodSlot;
+        // Кэшируем выборки глубины для каждой точки заброса: OnPaint не должен повторно опрашивать сетку.
+        private readonly Dictionary<(uint LocationId, long CastId, double X, double Z), double?[]> _bottomPatchCache = new();
         public Func<int>? MinLevel;
         /// <summary>UI-02/5: places from old catches (same filter as the big map); null — layer off.</summary>
         public Func<List<NuPlace>?>? Places;
@@ -235,9 +237,31 @@ namespace FisherLogger
         public PointF W2S(double x, double z, double cx, double cz, double scale, Rectangle map) =>
             new((float)(map.X + map.Width / 2.0 + (x - cx) * scale), (float)(map.Y + map.Height / 2.0 - (z - cz) * scale));
 
+        private double?[] BottomPatchSamples(uint locationId, OverlayCastMark cast)
+        {
+            var key = (locationId, cast.Id, cast.X, cast.Z);
+            if (_bottomPatchCache.TryGetValue(key, out var cached)) return cached;
+
+            // 12×12 м вокруг точки: 5×5 ячеек из проверенной сетки глубин.
+            const double cellM = 2.4;
+            var samples = new double?[25];
+            int index = 0;
+            for (int iz = -2; iz <= 2; iz++)
+            for (int ix = -2; ix <= 2; ix++)
+            {
+                double x = cast.X + (ix + 0.5) * cellM;
+                double z = cast.Z + (iz + 0.5) * cellM;
+                samples[index++] = Bathymetry.DepthAt(locationId, x, z);
+            }
+
+            // Не позволяем кэшу расти без ограничения при долгой игровой сессии.
+            if (_bottomPatchCache.Count >= 96) _bottomPatchCache.Clear();
+            _bottomPatchCache[key] = samples;
+            return samples;
+        }
+
         private void DrawBottomPatch(Graphics g, uint locationId, OverlayCastMark cast, double cx, double cz, double scale, Rectangle map)
         {
-            // 12×12 м вокруг точки: 5×5 ячеек из проверенной сетки глубин.
             const double cellM = 2.4;
             float cellPx = (float)Math.Max(2.0, cellM * scale);
             bool selected = SelectedRodSlot == cast.Rod;
@@ -248,22 +272,24 @@ namespace FisherLogger
                 2 => Color.FromArgb(0xB9, 0x9B, 0xFF),
                 _ => NuTheme.Soft
             };
+            int a0 = selected ? 112 : 78, a1 = selected ? 122 : 86;
+            int a2 = selected ? 132 : 94, a3 = selected ? 142 : 102;
+            using var b0 = new SolidBrush(Color.FromArgb(a0, 0xB8, 0xE7, 0xF2));
+            using var b1 = new SolidBrush(Color.FromArgb(a1, 0x65, 0xB8, 0xD7));
+            using var b2 = new SolidBrush(Color.FromArgb(a2, 0x35, 0x83, 0xB7));
+            using var b3 = new SolidBrush(Color.FromArgb(a3, 0x18, 0x50, 0x82));
+            var samples = BottomPatchSamples(locationId, cast);
+            int index = 0;
             for (int iz = -2; iz <= 2; iz++)
             for (int ix = -2; ix <= 2; ix++)
             {
+                double? sample = samples[index++];
+                if (sample is not double depth) continue;
                 double x = cast.X + (ix + 0.5) * cellM;
                 double z = cast.Z + (iz + 0.5) * cellM;
-                if (Bathymetry.DepthAt(locationId, x, z) is not double depth) continue;
                 var p = W2S(x, z, cx, cz, scale, map);
                 int band = depth < 2 ? 0 : depth < 5 ? 1 : depth < 10 ? 2 : 3;
-                Color fill = band switch
-                {
-                    0 => Color.FromArgb(selected ? 112 : 78, 0xB8, 0xE7, 0xF2),
-                    1 => Color.FromArgb(selected ? 122 : 86, 0x65, 0xB8, 0xD7),
-                    2 => Color.FromArgb(selected ? 132 : 94, 0x35, 0x83, 0xB7),
-                    _ => Color.FromArgb(selected ? 142 : 102, 0x18, 0x50, 0x82)
-                };
-                using var brush = new SolidBrush(fill);
+                Brush brush = band switch { 0 => b0, 1 => b1, 2 => b2, _ => b3 };
                 g.FillRectangle(brush, p.X - cellPx / 2, p.Y - cellPx / 2, cellPx + 0.5f, cellPx + 0.5f);
             }
             var center = W2S(cast.X, cast.Z, cx, cz, scale, map);

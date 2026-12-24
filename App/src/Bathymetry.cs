@@ -157,6 +157,14 @@ namespace FisherLogger
             }
         }
 
+        /// <summary>Заранее загружает сетку глубин в вызывающем фоновом потоке, чтобы первый запрос из OnPaint не распаковывал архив.</summary>
+        public static void Preload(uint? locationId)
+        {
+            var b = Get(locationId);
+            if (b == null || !b.Implemented) return;
+            _ = Grid(b);
+        }
+
         /// <summary>Глубина (м) в точке X/Z: значение ячейки сетки 1024² (ближайшая ячейка). null — суша/вне рамки/нет данных.</summary>
         public static double? DepthAt(uint? locationId, double x, double z)
         {

@@ -27,10 +27,10 @@ jobs:
         shell: pwsh
         run: |
           try {
-            ./tools/build_release.ps1 -Version 1.4.7 -Out ./out
+            ./tools/build_release.ps1 -Version 1.4.8 -Out ./out
           } catch {
-            if (Test-Path ./out/publish_1.4.7.log) {
-              Get-Content ./out/publish_1.4.7.log
+            if (Test-Path ./out/publish_1.4.8.log) {
+              Get-Content ./out/publish_1.4.8.log
             }
             throw
           }
@@ -39,18 +39,18 @@ jobs:
         with:
           name: FisherOnlineAnalyzer-2.0-win-x64
           path: |
-            out/AnalyzerFisherOnline-1.4.7-win-x64.zip
+            out/AnalyzerFisherOnline-1.4.8-win-x64.zip
             out/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
       - name: Publish GitHub Release with direct download ZIP
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.7
-          name: Analyzer Fisher Online 1.4.7
+          tag_name: v1.4.8
+          name: Analyzer Fisher Online 1.4.8
           target_commitish: main
           generate_release_notes: true
           make_latest: true
           files: |
-            out/AnalyzerFisherOnline-1.4.7-win-x64.zip
+            out/AnalyzerFisherOnline-1.4.8-win-x64.zip
             out/SHA256SUMS.txt
