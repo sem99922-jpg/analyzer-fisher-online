@@ -503,49 +503,15 @@ namespace FisherLogger
 
         private static string BottomText(NuMapData? d, NuRod r)
         {
-            if (d?.LocationId is not uint loc || !r.X.HasValue || !r.Z.HasValue) return "глубина: —";
-            double x = r.X.Value, z = r.Z.Value;
-            double? center = Bathymetry.DepthAt(loc, x, z);
-            if (!center.HasValue) return "глубина: нет карты";
-
-            // Тестовая оценка формы дна по сетке глубин. Названия соответствуют
-            // игровому справочнику ground_relief: стол, склон, бровка, яма,
-            // отмель, банка, пологий склон. Это оценка формы, не прочитанный ID игры.
-            double? At(double dx, double dz) => Bathymetry.DepthAt(loc, x + dx, z + dz);
-            double?[] near =
-            {
-                At(3, 0), At(-3, 0), At(0, 3), At(0, -3),
-                At(3, 3), At(3, -3), At(-3, 3), At(-3, -3)
-            };
-            double?[] outer =
-            {
-                At(6, 0), At(-6, 0), At(0, 6), At(0, -6)
-            };
-            var n = near.Where(v => v.HasValue).Select(v => v!.Value).ToArray();
-            var ring = near.Concat(outer).Where(v => v.HasValue).Select(v => v!.Value).ToArray();
-            string relief = "нет данных";
-            if (n.Length >= 4)
-            {
-                double avg = ring.Length >= 4 ? ring.Average() : n.Average();
-                double relative = avg - center.Value; // плюс: точка мельче окружения
-                double spread = n.Max() - n.Min();
-
-                if (relative >= 0.75)
-                    relief = center.Value <= 2.5 ? "отмель" : "банка";
-                else if (relative <= -0.75)
-                    relief = "яма";
-                else if (spread >= 1.0)
-                    relief = "бровка";
-                else if (spread >= 0.55)
-                    relief = "склон";
-                else if (spread >= 0.25)
-                    relief = "пологий склон";
-                else
-                    relief = "стол";
-            }
-
-            return center.Value.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) +
-                   " м · рельеф ≈ " + relief + " · грунт: " + GroundLabels.TypeName(null);
+            // Показываем только фактически доступную глубину. Форму рельефа и материал
+            // дна нельзя надёжно восстановить из одной батиметрии — не подменяем данные догадкой.
+            if (d?.LocationId is not uint loc || !r.X.HasValue || !r.Z.HasValue)
+                return "глубина: нет данных · рельеф: нет данных · грунт: нет данных";
+            double? depth = Bathymetry.DepthAt(loc, r.X.Value, r.Z.Value);
+            if (!depth.HasValue)
+                return "глубина: нет данных · рельеф: нет данных · грунт: нет данных";
+            return depth.Value.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) +
+                   " м · рельеф: нет данных · грунт: нет данных";
         }
 
         public static (string text, Color fg, Color bg) Pill(NuRod r)

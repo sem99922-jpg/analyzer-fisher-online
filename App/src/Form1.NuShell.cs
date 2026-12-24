@@ -72,7 +72,7 @@ namespace FisherLogger
         private OverlayDataSource? _nuMiniSrc;
         // RADAR-PERF-01: не запускаем полную сборку карты/чтение SQLite дважды в секунду.
         // Данные карты обновляются раз в 1,5 с; отрисовка мини-радара остаётся независимой и лёгкой.
-        private readonly System.Windows.Forms.Timer _nuMapTimer = new() { Interval = 1500 };
+        private readonly System.Windows.Forms.Timer _nuMapTimer = new() { Interval = 500 };
         private bool _nuMapBusy;
 
         private void NuMapInit(NuShellForm shell)

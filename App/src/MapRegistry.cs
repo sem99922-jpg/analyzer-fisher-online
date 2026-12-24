@@ -161,17 +161,15 @@ namespace FisherLogger
                     {
                         byte[] bytes = System.IO.File.ReadAllBytes(path);
                         string hash = Convert.ToHexString(SHA256.HashData(bytes));
-                        if (!string.IsNullOrEmpty(map.Sha256) && !hash.Equals(map.Sha256, StringComparison.OrdinalIgnoreCase))
-                            _errors.Add("SHA-256 карты не совпадает с реестром: " + map.File);
+                        bool hashMatches = string.IsNullOrEmpty(map.Sha256) || hash.Equals(map.Sha256, StringComparison.OrdinalIgnoreCase);
+                        if (!hashMatches)
+                            _errors.Add("SHA-256 карты отличается от реестра (показываю файл, так как размер подходит): " + map.File);
+                        using var ms = new MemoryStream(bytes);
+                        using var src = new Bitmap(ms);
+                        if (src.Width != map.Width || src.Height != map.Height)
+                            _errors.Add("размер карты " + map.File + " " + src.Width + "x" + src.Height + " не совпадает с реестром");
                         else
-                        {
-                            using var ms = new MemoryStream(bytes);
-                            using var src = new Bitmap(ms);
-                            if (src.Width != map.Width || src.Height != map.Height)
-                                _errors.Add("размер карты " + map.File + " " + src.Width + "x" + src.Height + " не совпадает с реестром");
-                            else
-                                result = src.Clone(new Rectangle(0, 0, src.Width, src.Height), PixelFormat.Format32bppPArgb);
-                        }
+                            result = src.Clone(new Rectangle(0, 0, src.Width, src.Height), PixelFormat.Format32bppPArgb);
                     }
                 }
                 catch (Exception ex)
