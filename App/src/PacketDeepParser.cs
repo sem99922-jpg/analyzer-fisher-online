@@ -82,6 +82,10 @@ namespace FisherLogger
     public event Action<DateTime, bool, int, byte[]>? ResearchMessageDetected;
     public static readonly HashSet<int> ResearchServerCmds = new() { 186, 162, 1000, 15, 255 };
     public static readonly HashSet<int> ResearchClientCmds = new() { 182 };
+    // Never archive chat/public-chat payloads in the research log. Unknown server commands
+    // are captured only from the game-event/catch channels and are size-limited.
+    private static readonly HashSet<int> ResearchExcludedServerCmds = new() { 5, 6, 50 };
+    private const int ResearchMaxPayloadBytes = 2048;
     public event Action<DeepCatchData>? HookDetected;
     /// <summary>FIX-01: c2s 1135 (8 B) — «Забрать» for a landed fish; payload = int64 uid of that fish (= CATCH_SUMMARY uid,
     /// CONTROLS-01: 9/9 matched s2c 1130). The «Отпустить» button was not checked.</summary>
@@ -608,7 +612,18 @@ namespace FisherLogger
                 }
                 if (cmd is not int c || data == null) return;
                 bool client = kind == KindClientState;
-                if (!(client ? ResearchClientCmds : ResearchServerCmds).Contains(c)) return;
+                if (client)
+                {
+                    // Keep the existing narrowly-scoped client research command only.
+                    if (!ResearchClientCmds.Contains(c)) return;
+                }
+                else
+                {
+                    // Broaden server-side research to previously unknown game messages so
+                    // terrain/depth metadata can be identified. Exclude chat/public-catch
+                    // commands and oversized payloads; do not capture arbitrary client traffic.
+                    if (ResearchExcludedServerCmds.Contains(c) || data.Length > ResearchMaxPayloadBytes) return;
+                }
                 ResearchMessageDetected?.Invoke(ts == default ? DateTime.Now : ts, client, c, data);
             }
             catch { }
