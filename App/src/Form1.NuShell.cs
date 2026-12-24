@@ -257,7 +257,6 @@ namespace FisherLogger
                 else Apply();
             }
             catch (InvalidOperationException) { }
-            catch (ObjectDisposedException) { }
         }
 
         // ---------------- the new in-game minimap replaces the old window in the game ----------------
