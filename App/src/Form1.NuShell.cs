@@ -211,7 +211,7 @@ namespace FisherLogger
 
         // RADAR-LIVE-01: bite/hook events go straight to the visible rod panel.
         // Do not wait for the next SQLite snapshot; the full snapshot remains the source of truth.
-        private void NuMiniLiveRodEvent(string kind, int? rodSlot, uint? fishId, int? weight, DateTime timestamp)
+        private void NuMiniLiveRodEvent(string kind, int? rodSlot, uint? fishId, uint? weight, DateTime timestamp)
         {
             if (!rodSlot.HasValue) return;
             var mini = _nuMini;
@@ -242,9 +242,10 @@ namespace FisherLogger
                 else if (kind == "empty_bite" && fishId.HasValue && weight.HasValue)
                 {
                     var at = timestamp == default ? DateTime.Now : timestamp;
-                    rod.EmptyRecent.Insert(0, (fishId.Value, weight.Value, at));
+                    int grams = (int)Math.Min(int.MaxValue, weight.Value);
+                    rod.EmptyRecent.Insert(0, (fishId.Value, grams, at));
                     if (rod.EmptyRecent.Count > 5) rod.EmptyRecent.RemoveRange(5, rod.EmptyRecent.Count - 5);
-                    rod.EmptyFish.Insert(0, (fishId.Value, weight.Value));
+                    rod.EmptyFish.Insert(0, (fishId.Value, grams));
                     if (rod.EmptyFish.Count > 5) rod.EmptyFish.RemoveRange(5, rod.EmptyFish.Count - 5);
                 }
                 mini.Rods.Invalidate();

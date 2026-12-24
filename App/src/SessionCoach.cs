@@ -98,6 +98,7 @@ namespace FisherLogger
         public DateTime CastStart, LastTick; public double SoakMin;
         public bool Active;                 // такты идут прямо сейчас
         public int CastBites, CastEmpty;    // на текущем забросе
+        public double? RecentBiteAgeSec;   // поклёвка подсвечивается кратко, а не до конца всего заброса
         public int Casts, Bites, Empty, Caught;   // за рыбалку
         public string Hook = "", HookPar = "", Bait = "", Fish = "";
         /// <summary>FIX-05: снасть и место текущего заброса; поймано на этой удочке за рыбалку (вид → штук).</summary>
@@ -223,11 +224,19 @@ namespace FisherLogger
             }
             catch { }
             var ev = new Dictionary<long, List<string>>();
-            using (var q = new SqliteCommand("SELECT cast_id, event_type FROM cast_events WHERE cast_id IN (" + string.Join(",", casts.Keys) + ") AND event_type IN ('bite','empty_bite','catch','hook') AND timestamp <= $n", c))
+            var lastBiteAt = new Dictionary<long, DateTime>();
+            using (var q = new SqliteCommand("SELECT cast_id, event_type, timestamp FROM cast_events WHERE cast_id IN (" + string.Join(",", casts.Keys) + ") AND event_type IN ('bite','empty_bite','catch','hook') AND timestamp <= $n", c))
             {
             q.Parameters.AddWithValue("$n", nowS);
             using (var r = q.ExecuteReader())
-                while (r.Read()) { long id = r.GetInt64(0); if (!ev.TryGetValue(id, out var l)) ev[id] = l = new(); l.Add(r.GetString(1)); }
+                while (r.Read())
+                {
+                    long id = r.GetInt64(0); string eventType = r.GetString(1);
+                    if (!ev.TryGetValue(id, out var l)) ev[id] = l = new(); l.Add(eventType);
+                    if (eventType == "bite" && Ts(r.IsDBNull(2) ? null : r.GetString(2)) is DateTime biteAt &&
+                        (!lastBiteAt.TryGetValue(id, out var previous) || biteAt > previous))
+                        lastBiteAt[id] = biteAt;
+                }
             }
             // FORMULA-06 (B2): такты «wait» с шансом сервера по текущим забросам (до B0 число было только в тексте события)
             var waits = new Dictionary<long, List<(DateTime t, double c)>>();
@@ -349,6 +358,7 @@ namespace FisherLogger
                 foreach (var kv in all)
                     if (ev.TryGetValue(kv.Key, out var l)) { rod.Bites += l.Count(x => x == "bite"); rod.Empty += l.Count(x => x == "empty_bite"); rod.Caught += l.Count(x => x == "catch"); }
                 if (ev.TryGetValue(cur.Key, out var cl)) { rod.CastBites = cl.Count(x => x == "bite"); rod.CastEmpty = cl.Count(x => x == "empty_bite"); }
+                if (lastBiteAt.TryGetValue(cur.Key, out var lastBite)) rod.RecentBiteAgeSec = Math.Max(0, (now - lastBite).TotalSeconds);
                 // UX-RESET: берём пустые поклёвки ТОЛЬКО этой удочки (rod_uid + слот) и только после запуска приложения
                 if (emptyByRod.TryGetValue((slot, g.Key), out var rodEmpties))
                     rod.RecentEmpty = rodEmpties.Where(x => x.At >= StartedAt).OrderByDescending(x => x.At).Take(Math.Clamp(EmptyListSize, 1, 10)).ToList();
@@ -425,7 +435,8 @@ namespace FisherLogger
         private static void Grade(CoachRod r, SoakCurve? curve)
         {
             if (!r.Active) { r.Level = -1; r.Status = "не в воде с " + r.LastTick.ToString("HH:mm", CultureInfo.InvariantCulture); return; }
-            if (r.CastBites > 0) { r.Level = 3; r.Status = "поклёвка на этом забросе"; return; }
+            if (r.RecentBiteAgeSec is double biteAge && biteAge <= 12)
+            { r.Level = 3; r.Status = "поклёвка · " + Math.Max(0, (int)biteAge) + " с назад"; return; }
             string soak = r.SoakMin.ToString("0", CultureInfo.InvariantCulture) + " мин в воде";
             if (r.RodCode is int code && curve?.Thresholds(code) is { } th)
             {
