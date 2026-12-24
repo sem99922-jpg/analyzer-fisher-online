@@ -1453,6 +1453,14 @@ namespace FisherLogger
                     var vsftFrames = (fromServer ? _vsftServer : _vsftClient).Feed(payload, fromServer, timestamp);
                     foreach (var vf in vsftFrames)
                     {
+                        // DATA-02: Remastered uses VSFT, so the legacy FB research hook is not reached.
+                        // Keep only small, unknown server game-event payloads; never archive chat/public catches.
+                        if (vf.FromServer && vf.Command is not (5 or 6 or 50 or 1120 or 1122 or 1130 or 1001 or 255 or 160 or 150 or 180 or 181 or 190)
+                            && vf.Payload.Length <= 2048)
+                        {
+                            try { _db?.EnqueueResearch(vf.At, false, vf.Command, vf.Payload, "vsft"); }
+                            catch { }
+                        }
                         HandleVsftFrame(vf);
                         // NEW-PROTOCOL: инвентарь/каталог предметов (cmd 180/181/190) — тот же кодек, что в старом протоколе,
                         // нужен для названий наживок (иначе поимки висят в waiting_bait).
