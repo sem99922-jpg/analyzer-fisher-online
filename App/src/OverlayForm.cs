@@ -1009,6 +1009,23 @@ namespace FisherLogger
             UiText.DrawText(g, t, FSpot, r, Color.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
 
+        /// <summary>Показывает глубину дна игры непосредственно в точке заброса.</summary>
+        private void DrawDepthLabel(Graphics g, double x, double z, PointF screen, int dx = 8, int dy = 7)
+        {
+            var depth = Bathymetry.DepthAt(Data?.LocationId, x, z);
+            if (!depth.HasValue) return; // нет проверенной батиметрии или точка на суше
+            string text = depth.Value.ToString("0.0", CultureInfo.InvariantCulture) + " м";
+            var size = UiText.MeasureText(text, FCoordSmall, Size.Empty, TextFormatFlags.NoPadding);
+            var r = new Rectangle((int)screen.X + dx, (int)screen.Y + dy, size.Width + 9, 15);
+            using (var path = RoundRect(r, 5))
+            using (var back = new SolidBrush(Color.FromArgb(225, 8, 18, 30)))
+                g.FillPath(back, path);
+            using (var border = new Pen(Color.FromArgb(190, 110, 180, 220), 0.8f))
+                g.DrawPath(border, RoundRect(r, 5));
+            UiText.DrawText(g, text, FCoordSmall, r, Color.FromArgb(235, 245, 255),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+
         private void DrawCastMarks(Graphics g)
         {
             DrawSpots(g);
@@ -1036,11 +1053,13 @@ namespace FisherLogger
                         using (var halo = new Pen(Color.FromArgb(200, col), 2f)) g.DrawEllipse(halo, s.X - 9, s.Y - 9, 18, 18);
                     using (var b = new SolidBrush(col)) g.FillEllipse(b, s.X - 5, s.Y - 5, 10, 10);
                     using (var pn = new Pen(Color.White, 1.2f)) g.DrawEllipse(pn, s.X - 5, s.Y - 5, 10, 10);
+                    DrawDepthLabel(g, m.X, m.Z, s);
                 }
                 else
                 {
                     using var b = new SolidBrush(Color.FromArgb(m.State == "done" ? 140 : 200, col));
                     g.FillEllipse(b, s.X - 3, s.Y - 3, 6, 6);
+                    DrawDepthLabel(g, m.X, m.Z, s);
                 }
             }
         }
@@ -1069,6 +1088,7 @@ namespace FisherLogger
             {
                 using var pn = new Pen(PlayerColor, 2f) { DashStyle = DashStyle.Dot }; g.DrawEllipse(pn, s.X - 5.5f, s.Y - 5.5f, 11, 11);
             }
+            DrawDepthLabel(g, p.X, p.Z, s, 9, -18);
         }
 
         // ---------------- interaction ----------------
