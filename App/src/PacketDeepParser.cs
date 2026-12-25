@@ -337,18 +337,32 @@ namespace FisherLogger
                 "FisherLogger", "session", "data"));
 
             string? best = null;
+            bool bestHasLocationMap = false;
             int bestScore = 0;
             foreach (string dir in candidates)
             {
                 if (!Directory.Exists(dir)) continue;
+
+                // Наличие location_map.json важнее количества остальных файлов:
+                // старый каталог с fish/items/baits, но без локаций, не должен
+                // перекрывать каталог, в котором есть полный список водоёмов.
+                bool hasLocationMap = File.Exists(Path.Combine(dir, "location_map.json"));
                 int score = 0;
-                if (File.Exists(Path.Combine(dir, "location_map.json"))) score += 10;
+                if (hasLocationMap) score += 10;
                 if (File.Exists(Path.Combine(dir, "fish_full_database.json"))) score += 5;
                 if (File.Exists(Path.Combine(dir, "items_full_database.json"))) score += 4;
                 if (File.Exists(Path.Combine(dir, "baits_map.json"))) score += 2;
                 if (File.Exists(Path.Combine(dir, "fish_catalog.json"))) score += 1;
                 if (File.Exists(Path.Combine(dir, "network_fish_map.json"))) score += 1;
-                if (score > bestScore) { best = dir; bestScore = score; }
+
+                if (best == null ||
+                    (hasLocationMap && !bestHasLocationMap) ||
+                    (hasLocationMap == bestHasLocationMap && score > bestScore))
+                {
+                    best = dir;
+                    bestHasLocationMap = hasLocationMap;
+                    bestScore = score;
+                }
             }
 
             return best ?? appData;
