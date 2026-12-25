@@ -62,7 +62,7 @@ namespace FisherLogger
                 FishId = BitConverter.ToInt32(d, q + 20),
                 Wkf = BitConverter.ToSingle(d, q + 24),
                 Windex = BitConverter.ToInt32(d, q + 28),
-                HookUid = BitConverter.ToInt64(d, q + 32)
+                HookUid = q + 40 <= d.Length ? BitConverter.ToInt64(d, q + 32) : 0
             };
             if (m.Weight <= 0 || m.FishId <= 0 || m.Windex < 0 || m.Windex > 3 || float.IsNaN(m.Wkf)) return null;
             return m;
