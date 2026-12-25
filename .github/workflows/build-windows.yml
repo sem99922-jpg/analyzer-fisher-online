@@ -8,6 +8,13 @@ on:
       - "Data/**"
       - "tools/build_release.ps1"
       - ".github/workflows/build-windows.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "App/**"
+      - "Data/**"
+      - "tools/build_release.ps1"
+      - ".github/workflows/build-windows.yml"
   workflow_dispatch:
 
 permissions:
@@ -27,10 +34,10 @@ jobs:
         shell: pwsh
         run: |
           try {
-            ./tools/build_release.ps1 -Version 1.5.5 -Out ./out
+            ./tools/build_release.ps1 -Version 1.5.6 -Out ./out
           } catch {
-            if (Test-Path ./out/publish_1.5.5.log) {
-              Get-Content ./out/publish_1.5.5.log
+            if (Test-Path ./out/publish_1.5.6.log) {
+              Get-Content ./out/publish_1.5.6.log
             }
             throw
           }
@@ -39,18 +46,19 @@ jobs:
         with:
           name: FisherOnlineAnalyzer-2.0-win-x64
           path: |
-            out/AnalyzerFisherOnline-1.5.5-win-x64.zip
+            out/AnalyzerFisherOnline-1.5.6-win-x64.zip
             out/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
       - name: Publish GitHub Release with direct download ZIP
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.5
-          name: Analyzer Fisher Online 1.5.5
+          tag_name: v1.5.6
+          name: Analyzer Fisher Online 1.5.6
           target_commitish: main
           generate_release_notes: true
           make_latest: true
           files: |
-            out/AnalyzerFisherOnline-1.5.5-win-x64.zip
+            out/AnalyzerFisherOnline-1.5.6-win-x64.zip
             out/SHA256SUMS.txt

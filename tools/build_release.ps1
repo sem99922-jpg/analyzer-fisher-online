@@ -29,6 +29,27 @@ if ($p.ExitCode -ne 0 -or -not (Test-Path "$pub\FisherLogger95.exe")) { throw "p
 # reference data next to the exe (PacketDeepParser.ResolveDefaultDataDir prefers <exe>\data)
 New-Item -ItemType Directory "$pub\data" -Force | Out-Null
 Get-ChildItem $Data -File -Filter *.json | Copy-Item -Destination "$pub\data"
+
+# Fail the release build early if a required dictionary is missing or malformed.
+$requiredDictionaries = @(
+  'location_map.json',
+  'fish_full_database.json',
+  'items_full_database.json',
+  'baits_map.json',
+  'bait_modifiers.json',
+  'network_fish_map.json'
+)
+foreach ($name in $requiredDictionaries) {
+  $file = Join-Path "$pub\data" $name
+  if (-not (Test-Path $file)) { throw "Required dictionary is missing from release package: $name" }
+  try { $null = Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json }
+  catch { throw "Required dictionary is not valid JSON: $name ($($_.Exception.Message))" }
+}
+$locationCheck = Get-Content (Join-Path "$pub\data" 'location_map.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not $locationCheck.locations -or @($locationCheck.locations).Count -eq 0) {
+  throw "location_map.json contains no locations; refusing to build an empty release"
+}
+
 if (Test-Path "$Data\assets") {
   robocopy "$Data\assets" "$pub\data\assets" /E /XD location_images /NFL /NDL /NJH /NJS | Out-Null
   $robocopyExit = $LASTEXITCODE
