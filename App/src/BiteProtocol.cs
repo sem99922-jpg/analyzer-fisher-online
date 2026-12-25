@@ -43,7 +43,9 @@ namespace FisherLogger
             if (d == null || d.Length < 11 || d[4] != 1) return null;
             int slen = BitConverter.ToUInt16(d, 9);
             int q = 11 + slen;
-            if (q < 11 || q > d.Length - 40) return null;
+            // Windex ends at q+32; HookUid (q+32..q+39) is an optional trailing field.
+            // Keep the confirmed class even when the server omits HookUid.
+            if (q < 11 || q > d.Length - 32) return null;
             string kt;
             try { kt = new UTF8Encoding(false, true).GetString(d, 11, slen); }
             catch (DecoderFallbackException) { return null; }
