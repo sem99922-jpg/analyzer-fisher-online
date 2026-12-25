@@ -507,6 +507,7 @@ namespace FisherLogger
                 g.DrawEllipse(pen, s.X - 7, s.Y - 7, 14, 14);
                 g.DrawLine(pen, s.X - 11, s.Y, s.X - 4, s.Y); g.DrawLine(pen, s.X + 4, s.Y, s.X + 11, s.Y);
                 g.DrawLine(pen, s.X, s.Y - 11, s.X, s.Y - 4); g.DrawLine(pen, s.X, s.Y + 4, s.X, s.Y + 11);
+                DrawDepthLabel(g, c.X, c.Z, s);
             }
             if (Round) return;   // OVERLAY-03: статус и север — в полосе над картой и на кольце
             var r = new Rectangle(MapRect.Left + 3, MapRect.Top + 3, MapRect.Width - 26, 15);
