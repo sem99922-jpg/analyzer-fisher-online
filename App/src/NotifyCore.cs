@@ -269,11 +269,17 @@ namespace FisherLogger
         public static Action<string>? Log;
         public static string LastError = "";
 
+        // WAV defaults are PCM audio and must be opened with the waveaudio MCI device.
+        // Using mpegvideo for WAV silently prevents the four built-in bite sounds from playing.
+        private static string DeviceType(string path) =>
+            string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase) ? "waveaudio" : "mpegvideo";
+
         public static bool Play(string? path, int volume, int maxMs)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || volume <= 0) return false;
             string alias = "fl_snd" + (++_n);
-            int r = mciSendString("open \"" + path + "\" type mpegvideo alias " + alias, null, 0, IntPtr.Zero);
+            string deviceType = DeviceType(path);
+            int r = mciSendString("open \"" + path + "\" type " + deviceType + " alias " + alias, null, 0, IntPtr.Zero);
             if (r != 0) { LastError = "open " + r; Log?.Invoke("[SOUND] не удалось открыть " + Path.GetFileName(path) + " (MCI " + r + ")"); return false; }
             mciSendString("set " + alias + " time format milliseconds", null, 0, IntPtr.Zero);
             mciSendString("setaudio " + alias + " volume to " + Math.Clamp(volume, 0, 100) * 10, null, 0, IntPtr.Zero);
@@ -281,7 +287,7 @@ namespace FisherLogger
             int len = int.TryParse(sb.ToString(), out var l) && l > 0 ? l : maxMs;
             int stopAt = Math.Min(len, maxMs);
             r = mciSendString("play " + alias + " from 0 to " + stopAt, null, 0, IntPtr.Zero);
-            if (r != 0) { LastError = "play " + r; mciSendString("close " + alias, null, 0, IntPtr.Zero); return false; }
+            if (r != 0) { LastError = "play " + r; Log?.Invoke("[SOUND] не удалось запустить " + Path.GetFileName(path) + " (MCI " + r + ")"); mciSendString("close " + alias, null, 0, IntPtr.Zero); return false; }
             var t = new System.Windows.Forms.Timer { Interval = stopAt + 400 };
             t.Tick += (s, e) => { t.Stop(); t.Dispose(); mciSendString("close " + alias, null, 0, IntPtr.Zero); };
             t.Start();
@@ -293,7 +299,7 @@ namespace FisherLogger
         public static int LengthMs(string path)
         {
             string alias = "fl_len" + (++_n);
-            if (mciSendString("open \"" + path + "\" type mpegvideo alias " + alias, null, 0, IntPtr.Zero) != 0) return 0;
+            if (mciSendString("open \"" + path + "\" type " + DeviceType(path) + " alias " + alias, null, 0, IntPtr.Zero) != 0) return 0;
             mciSendString("set " + alias + " time format milliseconds", null, 0, IntPtr.Zero);
             var sb = new StringBuilder(32); mciSendString("status " + alias + " length", sb, sb.Capacity, IntPtr.Zero);
             mciSendString("close " + alias, null, 0, IntPtr.Zero);

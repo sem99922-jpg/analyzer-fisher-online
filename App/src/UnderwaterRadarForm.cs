@@ -66,7 +66,8 @@ namespace FisherLogger
             _depth.Text = "Глубина: " + (d.HasValue ? d.Value.ToString("0.0", Ru) + " м" : "нет данных");
             _relief.Text = "Рельеф: " + relief;
             _ground.Text = "Грунт: пока не определён по игровым данным";
-            _sonar.SetReading(d, samples[0], samples[1]);
+            // The profile is drawn left-to-right: X-3 m is left, X+3 m is right.
+            _sonar.SetReading(d, samples[1], samples[0]);
             try
             {
                 var loaded = MapDataLoader.Load(new[] { ("live", _dbPath) }, _parser);
@@ -95,17 +96,41 @@ namespace FisherLogger
                 using var grid = new Pen(Color.FromArgb(35, 83, 102));
                 for (int i = 1; i < 6; i++) g.DrawLine(grid, 0, Height * i / 6, Width, Height * i / 6);
                 using var water = new SolidBrush(Color.FromArgb(35, 106, 145)); g.FillRectangle(water, 0, 0, Width, Height * 2 / 3);
-                int baseY = Height - 34; double[] vals = { _left ?? _center ?? 2, _center ?? 2, _right ?? _center ?? 2 };
-                double max = Math.Max(1, vals.Max()); var pts = new PointF[3];
-                for (int i = 0; i < 3; i++) pts[i] = new PointF(Width * (i / 2f), (float)(baseY - vals[i] / max * (Height * 0.38)));
-                using var fill = new SolidBrush(Color.FromArgb(75, 186, 139, 73));
-                g.FillPolygon(fill, new[] { pts[0], pts[1], pts[2], new PointF(Width, Height), new PointF(0, Height) });
-                using var bottom = new Pen(Color.FromArgb(234, 178, 92), 5); g.DrawLines(bottom, pts);
-                using var marker = new Pen(Color.White, 2); float mx = Width / 2f; g.DrawLine(marker, mx, 12, mx, Height - 8); g.DrawEllipse(marker, mx - 5, pts[1].Y - 5, 10, 10);
-                using var font = new Font("Segoe UI", 9, FontStyle.Bold); using var brush = new SolidBrush(Color.White);
-                string text = _center.HasValue ? _center.Value.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м" : "ГЛУБИНА НЕТ ДАННЫХ";
+                int baseY = Height - 34;
+                using var font = new Font("Segoe UI", 9, FontStyle.Bold);
+                using var brush = new SolidBrush(Color.White);
+                string text = _center.HasValue
+                    ? _center.Value.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м"
+                    : "ГЛУБИНА НЕТ ДАННЫХ";
                 g.DrawString(text, font, brush, 12, 10);
-                g.DrawString("УСЛОВНЫЙ ПРОФИЛЬ ДНА ПО СЕТКЕ ГЛУБИН", new Font("Segoe UI", 8), brush, 12, Height - 24);
+
+                // Never draw a synthetic 2 m bottom when the verified depth grid has no sample.
+                // A cross-section is shown only when the center and both side samples exist.
+                if (_center.HasValue && _left.HasValue && _right.HasValue)
+                {
+                    double[] vals = { _left.Value, _center.Value, _right.Value };
+                    double max = Math.Max(0.1, vals.Max());
+                    var pts = new PointF[3];
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float y = (float)(baseY - (max - vals[i]) / max * (Height * 0.38));
+                        pts[i] = new PointF(Width * (i / 2f), y);
+                    }
+                    using var fill = new SolidBrush(Color.FromArgb(75, 186, 139, 73));
+                    g.FillPolygon(fill, new[] { pts[0], pts[1], pts[2], new PointF(Width, Height), new PointF(0, Height) });
+                    using var bottom = new Pen(Color.FromArgb(234, 178, 92), 5);
+                    g.DrawLines(bottom, pts);
+                    using var marker = new Pen(Color.White, 2);
+                    float mx = Width / 2f;
+                    g.DrawLine(marker, mx, 12, mx, Height - 8);
+                    g.DrawEllipse(marker, mx - 5, pts[1].Y - 5, 10, 10);
+                    g.DrawString("ПРОФИЛЬ ПО ПРОВЕРЕННЫМ ЗАМЕРАМ", new Font("Segoe UI", 8), brush, 12, Height - 24);
+                }
+                else
+                {
+                    string note = _center.HasValue ? "НЕДОСТАТОЧНО ЗАМЕРОВ ДЛЯ ПРОФИЛЯ" : "НЕТ ПРОВЕРЕННЫХ ДАННЫХ ГЛУБИНЫ";
+                    g.DrawString(note, new Font("Segoe UI", 8, FontStyle.Bold), brush, 12, Height - 24);
+                }
             }
         }
     }
