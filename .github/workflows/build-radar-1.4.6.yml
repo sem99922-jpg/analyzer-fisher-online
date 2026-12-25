@@ -1,0 +1,49 @@
+name: Build Analyzer Fisher Online 1.4.6 (radar depth)
+
+on:
+  push:
+    branches: [radar-depth-1.4.6]
+    paths:
+      - "App/**"
+      - "Data/**"
+      - "tools/build_release.ps1"
+      - ".github/workflows/build-radar-1.4.6.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Build framework-dependent Windows x64 package
+        shell: pwsh
+        run: |
+          ./tools/build_release.ps1 -Version 1.4.6 -Out ./out
+      - name: Upload ZIP package
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnalyzerFisherOnline-1.4.6-win-x64
+          path: |
+            out/AnalyzerFisherOnline-1.4.6-win-x64.zip
+            out/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.4.6
+          name: Analyzer Fisher Online 1.4.6 — глубины радара
+          target_commitish: radar-depth-1.4.6
+          generate_release_notes: true
+          make_latest: false
+          files: |
+            out/AnalyzerFisherOnline-1.4.6-win-x64.zip
+            out/SHA256SUMS.txt
