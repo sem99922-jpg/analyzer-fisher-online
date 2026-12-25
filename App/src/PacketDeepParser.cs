@@ -300,26 +300,58 @@ namespace FisherLogger
 
         public PacketDeepParser(string? dataDir = null)
         {
-            _dataDir = dataDir
-                       ?? Environment.GetEnvironmentVariable("FISHER_DATA_DIR")
-                       ?? ResolveDefaultDataDir();
-
+            _dataDir = !string.IsNullOrWhiteSpace(dataDir) ? dataDir : ResolveDefaultDataDir();
             LoadJsonDatabases();
         }
 
         /// <summary>
-        /// Каталог с JSON-базами: сначала data рядом с приложением,
-        /// затем data проекта FisherLogger, затем общая папка исследований.
+        /// Ищет каталог справочников по совокупности реально поставляемых JSON-файлов.
+        /// Раньше выбор зависел только от baits_map.json: при его отсутствии можно было
+        /// выбрать неполный каталог, хотя location_map/fish/items лежали в другом месте.
         /// </summary>
         public static string ResolveDefaultDataDir()
         {
             string appData = Path.Combine(AppContext.BaseDirectory, "data");
-            if (File.Exists(Path.Combine(appData, "baits_map.json"))) return appData;
+            var candidates = new List<string>();
 
-            const string projectData = @"D:\TheFisherProject\Data"; // NEXT-101: isolated dictionary dir
-            if (File.Exists(Path.Combine(projectData, "baits_map.json"))) return projectData;
+            void Add(string? path)
+            {
+                if (string.IsNullOrWhiteSpace(path)) return;
+                try
+                {
+                    string full = Path.GetFullPath(path);
+                    if (!candidates.Contains(full, StringComparer.OrdinalIgnoreCase))
+                        candidates.Add(full);
+                }
+                catch { }
+            }
 
-            return appData;   // FEAT-08: на чужом ПК — только рядом с программой (раньше путь вёл на D:\TheFisherProject\Data)
+            // Явная настройка имеет приоритет, но только если в ней действительно есть справочники.
+            Add(Environment.GetEnvironmentVariable("FISHER_DATA_DIR"));
+            Add(appData);
+            Add(AppContext.BaseDirectory);
+            Add(Path.Combine(Environment.CurrentDirectory, "data"));
+            Add(Environment.CurrentDirectory);
+            Add(@"D:\TheFisherProject\Data");
+            Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "FisherLogger", "session", "data"));
+
+            string? best = null;
+            int bestScore = 0;
+            foreach (string dir in candidates)
+            {
+                if (!Directory.Exists(dir)) continue;
+                int score = 0;
+                if (File.Exists(Path.Combine(dir, "location_map.json"))) score += 10;
+                if (File.Exists(Path.Combine(dir, "fish_full_database.json"))) score += 5;
+                if (File.Exists(Path.Combine(dir, "items_full_database.json"))) score += 4;
+                if (File.Exists(Path.Combine(dir, "baits_map.json"))) score += 2;
+                if (File.Exists(Path.Combine(dir, "fish_catalog.json"))) score += 1;
+                if (File.Exists(Path.Combine(dir, "network_fish_map.json"))) score += 1;
+                if (score > bestScore) { best = dir; bestScore = score; }
+            }
+
+            return best ?? appData;
         }
 
         // ------------------------------------------------------------------
@@ -2060,6 +2092,11 @@ namespace FisherLogger
 
         private void LoadJsonDatabases()
         {
+            Report("[INFO] Каталог справочников: " + _dataDir);
+            Report("[INFO] Файлы: location_map=" + File.Exists(Path.Combine(_dataDir, "location_map.json")) +
+                   ", fish_full_database=" + File.Exists(Path.Combine(_dataDir, "fish_full_database.json")) +
+                   ", items_full_database=" + File.Exists(Path.Combine(_dataDir, "items_full_database.json")) +
+                   ", baits_map=" + File.Exists(Path.Combine(_dataDir, "baits_map.json")));
             LoadItemsFullDatabase(Path.Combine(_dataDir, "items_full_database.json"));
             if (_items.Count == 0)
             {
