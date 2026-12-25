@@ -37,7 +37,7 @@ jobs:
             ./tools/build_release.ps1 -Version 1.5.6 -Out ./out
           } catch {
             if (Test-Path ./out/publish_1.5.6.log) {
-              Get-Content ./out/publish_1.5.5.log
+              Get-Content ./out/publish_1.5.6.log
             }
             throw
           }
@@ -60,5 +60,5 @@ jobs:
           generate_release_notes: true
           make_latest: true
           files: |
-            out/AnalyzerFisherOnline-1.5.5-win-x64.zip
+            out/AnalyzerFisherOnline-1.5.6-win-x64.zip
             out/SHA256SUMS.txt
