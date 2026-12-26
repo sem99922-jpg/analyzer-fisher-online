@@ -122,7 +122,7 @@ namespace FisherLogger
         public static readonly string[] Extensions = { ".wav", ".mp3", ".wma", ".m4a" };
         public static string? DirOverride;
         public static string Dir => DirOverride ?? Path.Combine(AppPaths.BaseDirectory, "sounds");
-        public static readonly string[] ClassNames = { "Обычный", "Хороший", "Крупный", "Трофейный" };
+        public static readonly string[] ClassNames = { "Обычный", "Нормальный", "Крупный", "Трофей" };
 
         public static void EnsureDefaults()
         {
