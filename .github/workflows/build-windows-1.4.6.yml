@@ -31,6 +31,7 @@ jobs:
           if (Test-Path Data/assets) {
             robocopy Data/assets out/publish/data/assets /E /XD location_images /NFL /NDL /NJH /NJS
             if ($LASTEXITCODE -gt 7) { throw "robocopy failed: $LASTEXITCODE" }
+            $LASTEXITCODE = 0
           }
           if (-not (Test-Path out/publish/FisherLogger95.exe)) { throw "FisherLogger95.exe missing" }
           Compress-Archive -Path out/publish/* -DestinationPath AnalyzerFisherOnline-1.4.6-win-x64.zip -CompressionLevel Optimal
