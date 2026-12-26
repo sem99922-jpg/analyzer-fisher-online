@@ -192,7 +192,7 @@ namespace FisherLogger
         public static Bitmap? LoadHdImage(WaterbodyMapInfo map)
         {
             if (!map.HasHd) return null;
-            string hdRelativePath = map.HdFile.Replace('\\\\', '/').TrimStart('/');
+            string hdRelativePath = map.HdFile.Replace((char)92, '/').TrimStart('/');
             if (hdRelativePath.Split('/').Any(part => part == ".."))
             {
                 lock (Sync) _errors.Add("недопустимый путь HD-карты: " + map.HdFile);
