@@ -179,9 +179,9 @@ namespace FisherLogger
                 AppPaths.BaseDirectory = full;
             }
 
-            // AUDIT-04 (G2): программа уступает процессор игре (ниже обычного); поток приёма пакетов — наивысший внутри процесса,
-            // то есть на уровне обычных программ, чтобы пакеты не терялись
-            try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; } catch { }
+            // Поклёвка должна обрабатываться без искусственного понижения приоритета процесса.
+            // Оставляем Normal: не конкурируем с игрой повышенным приоритетом.
+            try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.Normal; } catch { }
             // FEAT-08: интерфейс размечен в пикселях — при масштабе Windows 125–200 % пусть Windows увеличивает всё окно целиком
             // (текст остаётся чётким), а не только шрифты: иначе надписи обрезаются. При 100 % ничего не меняется.
             try { Application.SetHighDpiMode(HighDpiMode.DpiUnawareGdiScaled); } catch { }
@@ -662,6 +662,10 @@ namespace FisherLogger
         // NEW-PROTOCOL: разбор нового протокола игры (кадры VSFT). Старый FB-путь не затрагивается.
         private readonly VsftProtocol.Stream _vsftServer = new VsftProtocol.Stream();
         private readonly VsftProtocol.Stream _vsftClient = new VsftProtocol.Stream();
+        // После первого кадра VSFT весь поток этого направления остаётся VSFT:
+        // TCP может разделить следующий кадр на сегменты без повторного заголовка.
+        private bool _vsftServerActive;
+        private bool _vsftClientActive;
         private readonly VsftProtocol.Diagnostics _vsftDiag = new VsftProtocol.Diagnostics();
 
         // NEW-PROTOCOL: состояние, полученное из нового протокола
@@ -1409,6 +1413,10 @@ namespace FisherLogger
             {
                 _serverTcpReassembler.Clear();
                 _clientTcpReassembler.Clear();
+                _vsftServer.Reset();
+                _vsftClient.Reset();
+                _vsftServerActive = false;
+                _vsftClientActive = false;
                 _inventory.Reset(); // NEXT-BAIT-05
                 lock (_castByRodUid) _castByRodUid.Clear(); // NEXT-DATA-01
             }
@@ -1426,8 +1434,11 @@ namespace FisherLogger
             // Разбираем их отдельным накопителем и пишем диагностику типов; старый разбор ниже не меняется.
             try
             {
-                if (VsftProtocol.Looks(payload))
+                bool vsftActive = fromServer ? _vsftServerActive : _vsftClientActive;
+                if (vsftActive || VsftProtocol.Looks(payload))
                 {
+                    if (fromServer) _vsftServerActive = true;
+                    else _vsftClientActive = true;
                     var vsftFrames = (fromServer ? _vsftServer : _vsftClient).Feed(payload, fromServer, timestamp);
                     foreach (var vf in vsftFrames)
                     {
@@ -1631,6 +1642,10 @@ namespace FisherLogger
         {
             _deepParser.Reset();
             _deepSession.Reset();
+            _vsftServer.Reset();
+            _vsftClient.Reset();
+            _vsftServerActive = false;
+            _vsftClientActive = false;
             _ownWindex.Reset("replay"); // NEXT-ANALYTICS-14: свежая детекция ID на каждый реплей
             _inventory.Reset();         // NEXT-BAIT-05
             lock (_castByRodUid) _castByRodUid.Clear(); // NEXT-DATA-01
