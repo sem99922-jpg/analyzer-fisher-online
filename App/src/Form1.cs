@@ -3294,24 +3294,38 @@ namespace FisherLogger
             // NEXT-NOTIFY-01: only the early-bite popup is shown; the game shows its own confirmed-catch notification.
             // Every confirmed-catch path (realtime, FULL, SUMMARY, Player.log, auto-confirm) ends here, so this single
             // filter suppresses all of them. Catch processing/persistence happens before and independently of this call.
-            if (!CatchNotificationPolicy.ShouldShowPopup(catchData)) return;
-            // PRERELEASE-01: окно о поимке — только для выбранных классов (неизвестный класс показывается всегда)
-            if (!DisplayFilter.Notify(catchData.windex, _appSettings.Display?.NotifyMinClass ?? 0)) return;
+            if (!CatchNotificationPolicy.ShouldShowPopup(catchData))
+            {
+                Log("[NOTIFY] пропуск: источник события не early_bite (" + (catchData.source ?? "null") + ")");
+                return;
+            }
+            // Фильтр истории не должен молча скрывать раннее уведомление: фиксируем причину.
+            int minNotifyClass = _appSettings.Display?.NotifyMinClass ?? 0;
+            if (!DisplayFilter.Notify(catchData.windex, minNotifyClass))
+            {
+                Log("[NOTIFY] пропуск по фильтру класса: класс=" + (catchData.windex?.ToString() ?? "неизвестен") + ", минимум=" + minNotifyClass);
+                return;
+            }
             try
             {
                 DateTime? catchTime = catchData.detected_at == default
                     ? null
                     : catchData.detected_at;
-                // NOTIFY-02: своё окно на каждую удочку (1 — слева, 2 — по центру, 3 — справа), звук по классу
                 var ns = _appSettings.Notify ??= new NotifySettings();
-                if (!ns.Enabled) return;
+                if (!ns.Enabled)
+                {
+                    Log("[NOTIFY] отключено настройкой Notify.Enabled=false");
+                    return;
+                }
                 int? rod = _biteRods.TryGetValue(catchData, out var rb) ? rb.Value : null;
                 if (catchTime.HasValue) Log("[NOTIFY] задержка от поклёвки " + (DateTime.Now - catchTime.Value).TotalSeconds.ToString("F2", CultureInfo.InvariantCulture) + " с");
-                BiteToastManager.Show(catchData, rod, ns);
+                Log("[NOTIFY] передача в BiteToastManager: звук=" + ns.SoundEnabled + ", громкость=" + ns.Volume + ", класс=" + (catchData.windex?.ToString() ?? "неизвестен"));
+                var toast = BiteToastManager.Show(catchData, rod, ns);
+                if (toast == null) Log("[NOTIFY] окно не создано (возможно, дубликат в пределах 3 секунд)");
             }
-            catch
+            catch (Exception ex)
             {
-                // Уведомление не должно мешать сохранению поимки.
+                Log("[NOTIFY] ОШИБКА показа медальона: " + ex);
             }
         }
 
