@@ -119,13 +119,23 @@ namespace FisherLogger
             public override string ToString() => (FromServer ? "S" : "C") + " kind=" + Kind + " cmd=" + Command + " body=" + Body.Length + " bulk=" + Bulk.Length;
         }
 
-        public static bool Looks(byte[] payload) => payload != null && payload.Length >= 4 &&
-                                                    payload[0] == Magic[0] && payload[1] == Magic[1] && payload[2] == Magic[2] && payload[3] == Magic[3];
+        // Распознаём и короткий первый TCP-фрагмент ("V", "VS", "VSF").
+        // Остальные фрагменты маршрутизирует Form1 по состоянию направления потока.
+        public static bool Looks(byte[] payload)
+        {
+            if (payload == null || payload.Length == 0) return false;
+            int n = Math.Min(payload.Length, Magic.Length);
+            for (int i = 0; i < n; i++)
+                if (payload[i] != Magic[i]) return false;
+            return true;
+        }
 
         /// <summary>Накопитель потока: TCP-сегменты режутся произвольно, кадры собираются по длине.</summary>
         public sealed class Stream
         {
             private readonly List<byte> _buf = new List<byte>(8192);
+
+            public void Reset() => _buf.Clear();
 
             public List<Frame> Feed(byte[] payload, bool fromServer, DateTime at)
             {
