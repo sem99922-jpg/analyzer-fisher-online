@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace FisherLogger
@@ -247,6 +249,52 @@ namespace FisherLogger
             return true;
         }
 
+        // NOTIFY-ASYNC-01: MCI calls can block the UI thread; start/close sounds on a worker.
+        public static Task PlayAsync(string? path, int volume, int maxMs)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path) || volume <= 0) return Task.CompletedTask;
+            string alias = "fl_snd" + Interlocked.Increment(ref _n);
+            return Task.Run(async () =>
+            {
+                bool opened = false;
+                try
+                {
+                    int r = mciSendString("open \\"" + path + "\\" type mpegvideo alias " + alias, null, 0, IntPtr.Zero);
+                    if (r != 0)
+                    {
+                        LastError = "open " + r;
+                        Log?.Invoke("[SOUND] не удалось открыть " + Path.GetFileName(path) + " (MCI " + r + ")");
+                        return;
+                    }
+                    opened = true;
+                    mciSendString("set " + alias + " time format milliseconds", null, 0, IntPtr.Zero);
+                    mciSendString("setaudio " + alias + " volume to " + Math.Clamp(volume, 0, 100) * 10, null, 0, IntPtr.Zero);
+                    var sb = new StringBuilder(32);
+                    mciSendString("status " + alias + " length", sb, sb.Capacity, IntPtr.Zero);
+                    int len = int.TryParse(sb.ToString(), out var l) && l > 0 ? l : maxMs;
+                    int stopAt = Math.Max(1, Math.Min(len, maxMs));
+                    r = mciSendString("play " + alias + " from 0 to " + stopAt, null, 0, IntPtr.Zero);
+                    if (r != 0)
+                    {
+                        LastError = "play " + r;
+                        Log?.Invoke("[SOUND] не удалось запустить звук (MCI " + r + ")");
+                        return;
+                    }
+                    LastError = "";
+                    await Task.Delay(stopAt + 400).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    LastError = ex.Message;
+                    Log?.Invoke("[SOUND] " + ex.Message);
+                }
+                finally
+                {
+                    if (opened) mciSendString("close " + alias, null, 0, IntPtr.Zero);
+                }
+            });
+        }
+
         /// <summary>Длина файла, мс (0 — не открылся). Для проверки.</summary>
         public static int LengthMs(string path)
         {
@@ -328,7 +376,7 @@ namespace FisherLogger
             if (sound && s.SoundEnabled)
             {
                 int cls = m.Windex ?? 0;
-                try { MciAudio.Play(SoundBank.Resolve(cls, s.Sounds[cls]), s.Volume, s.MaxSoundSec * 1000); } catch (Exception ex) { Log?.Invoke("[SOUND] " + ex.Message); }
+                try { _ = MciAudio.PlayAsync(SoundBank.Resolve(cls, s.Sounds[cls]), s.Volume, s.MaxSoundSec * 1000); } catch (Exception ex) { Log?.Invoke("[SOUND] " + ex.Message); }
             }
             Log?.Invoke("[NOTIFY] удочка " + (m.Slot + 1) + ": " + m.Fish + " " + m.Weight + " г" + (m.Windex.HasValue ? ", класс " + m.Windex : "") + " @" + loc.X + "," + loc.Y);
             return f;
