@@ -1,4 +1,4 @@
-name: Build Analyzer Windows
+name: Build Analyzer Windows 1.4.8
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
       - name: Publish
         shell: pwsh
         run: |
-          dotnet publish App/FisherLogger95.csproj -c Release -r win-x64 --self-contained false -p:Version=1.4.6 -o out/publish
+          dotnet publish App/FisherLogger95.csproj -c Release -r win-x64 --self-contained false -p:Version=1.4.8 -o out/publish
           if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
           New-Item -ItemType Directory out/publish/data -Force | Out-Null
           Get-ChildItem Data -File -Filter *.json | Copy-Item -Destination out/publish/data
@@ -34,8 +34,8 @@ jobs:
             $LASTEXITCODE = 0
           }
           if (-not (Test-Path out/publish/FisherLogger95.exe)) { throw "FisherLogger95.exe missing" }
-          Compress-Archive -Path out/publish/* -DestinationPath AnalyzerFisherOnline-1.4.6-win-x64.zip -CompressionLevel Optimal
-          Get-FileHash AnalyzerFisherOnline-1.4.6-win-x64.zip -Algorithm SHA256
+          Compress-Archive -Path out/publish/* -DestinationPath AnalyzerFisherOnline-1.4.8-win-x64.zip -CompressionLevel Optimal
+          Get-FileHash AnalyzerFisherOnline-1.4.8-win-x64.zip -Algorithm SHA256
       - name: Upload ZIP
         uses: actions/upload-artifact@v4
         with:
