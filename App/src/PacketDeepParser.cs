@@ -554,11 +554,22 @@ namespace FisherLogger
 
                 if (weight <= 0 || weight > 200_000) return null;
 
-                // NEXT-BITE-IMPLEMENT-01: the rest of the confirmed payload; attached only if it parses strictly and agrees
-                // with the species/weight read above (those two values are not changed by this step).
+                // NEXT-BITE-IMPLEMENT-01: parse full metadata when possible. The class (windex) is
+                // independently recoverable at q+28; do not lose the visible fish category just because
+                // an optional tail field or an extra trailing byte prevents parsing the whole metadata block.
+                int windexOffset = 11 + slen + 28;
+                int? rawWindex = null;
+                if (data.Length >= windexOffset + 4)
+                {
+                    int candidate = BitConverter.ToInt32(data, windexOffset);
+                    if (candidate >= 0 && candidate <= 3) rawWindex = candidate;
+                }
+
                 var meta = BiteMetadata.Parse(data);
                 if (meta != null && (meta.FishId != fishId || meta.Weight != weight || meta.Rod != rod)) meta = null;
-                if (meta == null) Report("[BITE] s2c 1120 flag=1: хвост пакета не разобран (длина " + data.Length + ") — метаданные не сохранены");
+                if (meta == null)
+                    Report("[BITE] s2c 1120 flag=1: полные метаданные не разобраны (длина " + data.Length +
+                           "); класс=" + (rawWindex?.ToString() ?? "неизвестен"));
 
                 return new DeepCatchData
                 {
@@ -567,11 +578,13 @@ namespace FisherLogger
                     MessageType = "EARLY_BITE_1120",
                     IsClientPacket = false,
                     RodIndex = rod >= 0 && rod <= 15 ? rod : null, // NEXT-ANALYTICS-04: out-of-range = unknown rod
-                    RawText = $"rod={rod} fid={fishId} weight={weight}" + (meta != null ? $" windex={meta.Windex} wkf={meta.Wkf.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}" : ""),
+                    RawText = $"rod={rod} fid={fishId} weight={weight}" +
+                              (meta != null ? $" windex={meta.Windex} wkf={meta.Wkf.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}" :
+                               rawWindex.HasValue ? $" windex={rawWindex.Value} (recovered)" : ""),
                     Weight = (uint)weight,
                     FishLangId = (uint)fishId,
                     FishName = ResolveFishName(null, (uint)fishId),
-                    Windex = meta != null ? (uint)meta.Windex : null,
+                    Windex = meta != null ? (uint)meta.Windex : rawWindex.HasValue ? (uint)rawWindex.Value : null,
                     Bite = meta
                 };
             }
