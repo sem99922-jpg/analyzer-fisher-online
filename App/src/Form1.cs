@@ -1422,46 +1422,55 @@ namespace FisherLogger
             if (DateTime.Now < _diagUntil)
                 LogDiagnosticFrames(payload, fromServer, isUdp);
 
-            // NEW-PROTOCOL: обновлённый клиент игры (13.12.2026) шлёт кадры "VSFT" вместо "FB".
-            // Разбираем их отдельным накопителем и пишем диагностику типов; старый разбор ниже не меняется.
+            // NEW-PROTOCOL: VSFT кадры идут по TCP потоком и могут быть разрезаны
+            // на произвольных границах сегментов. Поэтому каждый payload передаётся
+            // накопителю; проверка Looks(payload) здесь недопустима — она теряла все
+            // продолжения кадра, которые не начинались с букв "VSFT".
             try
             {
-                if (VsftProtocol.Looks(payload))
+                var vsftStream = fromServer ? _vsftServer : _vsftClient;
+                var vsftFrames = vsftStream.Feed(payload, fromServer, timestamp);
+                foreach (var vf in vsftFrames)
                 {
-                    var vsftFrames = (fromServer ? _vsftServer : _vsftClient).Feed(payload, fromServer, timestamp);
-                    foreach (var vf in vsftFrames)
+                    HandleVsftFrame(vf);
+                    // NEW-PROTOCOL: инвентарь/каталог предметов (cmd 180/181/190).
+                    if (vf.FromServer && InventoryCodec.IsInventoryCmd(vf.Command))
                     {
-                        HandleVsftFrame(vf);
-                        // NEW-PROTOCOL: инвентарь/каталог предметов (cmd 180/181/190) — тот же кодек, что в старом протоколе,
-                        // нужен для названий наживок (иначе поимки висят в waiting_bait).
-                        if (vf.FromServer && InventoryCodec.IsInventoryCmd(vf.Command))
-                        {
-                            try
-                            {
-                                if (InventoryCodec.TryDecode(vf.Command, vf.Payload, vf.At, out var invMsg, out string invErr))
-                                    OnInventory(invMsg!);
-                                else
-                                    Log("[INVENTORY] vsft cmd=" + vf.Command + " отклонено: " + invErr);
-                            }
-                            catch (Exception invEx) { Log("[INVENTORY] vsft: " + invEx.Message); }
-                        }
                         try
                         {
-                            foreach (var ev in _deepParser.FeedVsftData(vf.Command, vf.FromServer, vf.Payload, vf.At))
-                                _deepSession.Process(ev);
+                            if (InventoryCodec.TryDecode(vf.Command, vf.Payload, vf.At, out var invMsg, out string invErr))
+                                OnInventory(invMsg!);
+                            else
+                                Log("[INVENTORY] vsft cmd=" + vf.Command + " отклонено: " + invErr);
                         }
-                        catch { }
+                        catch (Exception invEx) { Log("[INVENTORY] vsft: " + invEx.Message); }
                     }
-                    if (vsftFrames.Count > 0)
+                    try
                     {
-                        if (_vsftDiag.Path.Length == 0)
-                            _vsftDiag.Path = System.IO.Path.Combine(AppPaths.BaseDirectory, "logs", "vsft_types.log");
-                        _vsftDiag.Note(vsftFrames);
+                        foreach (var ev in _deepParser.FeedVsftData(vf.Command, vf.FromServer, vf.Payload, vf.At))
+                            _deepSession.Process(ev);
                     }
+                    catch (Exception parseEx)
+                    {
+                        Log("[VSFT] ошибка разбора cmd=" + vf.Command + ": " + parseEx.Message);
+                    }
+                }
+                if (vsftFrames.Count > 0)
+                {
+                    if (_vsftDiag.Path.Length == 0)
+                        _vsftDiag.Path = System.IO.Path.Combine(AppPaths.BaseDirectory, "logs", "vsft_types.log");
+                    _vsftDiag.Note(vsftFrames);
                     return;
                 }
+
+                // Если сигнатура/кадр VSFT пока не собраны целиком, не передаём
+                // фрагменты нового протокола старому FB-парсеру.
+                if (vsftStream.HasPendingFrame) return;
             }
-            catch { }
+            catch (Exception vsftEx)
+            {
+                Log("[VSFT] ошибка накопителя: " + vsftEx.Message);
+            }
 
             try
             {
