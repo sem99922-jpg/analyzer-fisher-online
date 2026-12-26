@@ -127,6 +127,37 @@ namespace FisherLogger
         {
             private readonly List<byte> _buf = new List<byte>(8192);
 
+            /// <summary>
+            /// True while the stream contains a complete or partial VSFT signature
+            /// awaiting the rest of its TCP frame. This prevents fragmented VSFT
+            /// packets from falling through into the legacy FB parser.
+            /// </summary>
+            public bool HasPendingFrame
+            {
+                get
+                {
+                    int count = _buf.Count;
+                    for (int i = 0; i <= count - Magic.Length; i++)
+                    {
+                        bool match = true;
+                        for (int j = 0; j < Magic.Length; j++)
+                            if (_buf[i + j] != Magic[j]) { match = false; break; }
+                        if (match) return true;
+                    }
+
+                    // A TCP segment may end in the middle of "VSFT".
+                    int max = Math.Min(Magic.Length - 1, count);
+                    for (int length = max; length > 0; length--)
+                    {
+                        bool match = true;
+                        for (int j = 0; j < length; j++)
+                            if (_buf[count - length + j] != Magic[j]) { match = false; break; }
+                        if (match) return true;
+                    }
+                    return false;
+                }
+            }
+
             public List<Frame> Feed(byte[] payload, bool fromServer, DateTime at)
             {
                 var res = new List<Frame>();
