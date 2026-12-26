@@ -38,7 +38,9 @@ namespace FisherLogger
             if (d == null || d.Length < 11 || d[4] != 1) return null;
             int slen = BitConverter.ToUInt16(d, 9);
             int q = 11 + slen;
-            if (d.Length != q + 40) return null;
+            // HookUid — необязательный хвост: поддерживаем оба реальных варианта
+            // пакета, с 8-байтовым UID и без него. Поля до Windex обязательны.
+            if (d.Length != q + 32 && d.Length != q + 40) return null;
             string kt;
             try { kt = new UTF8Encoding(false, true).GetString(d, 11, slen); }
             catch (DecoderFallbackException) { return null; }
@@ -55,7 +57,7 @@ namespace FisherLogger
                 FishId = BitConverter.ToInt32(d, q + 20),
                 Wkf = BitConverter.ToSingle(d, q + 24),
                 Windex = BitConverter.ToInt32(d, q + 28),
-                HookUid = BitConverter.ToInt64(d, q + 32)
+                HookUid = d.Length == q + 40 ? BitConverter.ToInt64(d, q + 32) : 0
             };
             if (m.Weight <= 0 || m.FishId <= 0 || m.Windex < 0 || m.Windex > 3 || float.IsNaN(m.Wkf)) return null;
             return m;
