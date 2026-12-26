@@ -230,7 +230,7 @@ namespace FisherLogger
         public static bool Play(string? path, int volume, int maxMs)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || volume <= 0) return false;
-            string alias = "fl_snd" + (++_n);
+            string alias = "fl_snd" + System.Threading.Interlocked.Increment(ref _n);
             // MCI требует waveaudio для WAV; mpegvideo предназначен для сжатых форматов.
             string deviceType = IsWave(path) ? "waveaudio" : "mpegvideo";
             int r = mciSendString("open \"" + path + "\" type " + deviceType + " alias " + alias, null, 0, IntPtr.Zero);
@@ -242,9 +242,12 @@ namespace FisherLogger
             int stopAt = Math.Min(len, maxMs);
             r = mciSendString("play " + alias + " from 0 to " + stopAt, null, 0, IntPtr.Zero);
             if (r != 0) { LastError = "play " + r; mciSendString("close " + alias, null, 0, IntPtr.Zero); return false; }
-            var t = new System.Windows.Forms.Timer { Interval = stopAt + 400 };
-            t.Tick += (s, e) => { t.Stop(); t.Dispose(); mciSendString("close " + alias, null, 0, IntPtr.Zero); };
-            t.Start();
+            // MCI sound may be started from a worker thread; a WinForms.Timer would never tick there.
+            _ = System.Threading.Tasks.Task.Run(async () =>
+            {
+                await System.Threading.Tasks.Task.Delay(stopAt + 400).ConfigureAwait(false);
+                mciSendString("close " + alias, null, 0, IntPtr.Zero);
+            });
             LastError = "";
             return true;
         }
@@ -259,7 +262,7 @@ namespace FisherLogger
         /// <summary>Длина файла, мс (0 — не открылся). Для проверки.</summary>
         public static int LengthMs(string path)
         {
-            string alias = "fl_len" + (++_n);
+            string alias = "fl_len" + System.Threading.Interlocked.Increment(ref _n);
             string deviceType = IsWave(path) ? "waveaudio" : "mpegvideo";
             if (mciSendString("open \"" + path + "\" type " + deviceType + " alias " + alias, null, 0, IntPtr.Zero) != 0) return 0;
             mciSendString("set " + alias + " time format milliseconds", null, 0, IntPtr.Zero);
@@ -337,8 +340,15 @@ namespace FisherLogger
             f.Show();
             if (sound && s.SoundEnabled)
             {
-                int cls = m.Windex ?? 0;
-                try { MciAudio.Play(SoundBank.Resolve(cls, s.Sounds[cls]), s.Volume, s.MaxSoundSec * 1000); } catch (Exception ex) { Log?.Invoke("[SOUND] " + ex.Message); }
+                // Не блокировать UI-поток: синхронное открытие MCI раньше задерживало отрисовку самого окна.
+                int cls = m.Windex is int known && known >= 0 && known <= 3 ? known : 0;
+                string soundPath = SoundBank.Resolve(cls, s.Sounds[cls]);
+                int volume = s.Volume, maxMs = s.MaxSoundSec * 1000;
+                _ = System.Threading.Tasks.Task.Run(() =>
+                {
+                    try { MciAudio.Play(soundPath, volume, maxMs); }
+                    catch (Exception ex) { Log?.Invoke("[SOUND] " + ex.Message); }
+                });
             }
             Log?.Invoke("[NOTIFY] удочка " + (m.Slot + 1) + ": " + m.Fish + " " + m.Weight + " г" + (m.Windex.HasValue ? ", класс " + m.Windex : "") + " @" + loc.X + "," + loc.Y);
             return f;
