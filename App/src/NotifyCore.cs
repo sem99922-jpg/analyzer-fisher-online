@@ -259,7 +259,7 @@ namespace FisherLogger
                 bool opened = false;
                 try
                 {
-                    int r = mciSendString("open \\"" + path + "\\" type mpegvideo alias " + alias, null, 0, IntPtr.Zero);
+            int r = mciSendString("open \"" + path + "\" type mpegvideo alias " + alias, null, 0, IntPtr.Zero);
                     if (r != 0)
                     {
                         LastError = "open " + r;
