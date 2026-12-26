@@ -29,7 +29,13 @@ if ($p.ExitCode -ne 0 -or -not (Test-Path "$pub\FisherLogger95.exe")) { throw "p
 # reference data next to the exe (PacketDeepParser.ResolveDefaultDataDir prefers <exe>\data)
 New-Item -ItemType Directory "$pub\data" -Force | Out-Null
 Get-ChildItem $Data -File -Filter *.json | Copy-Item -Destination "$pub\data"
-if (Test-Path "$Data\assets") { robocopy "$Data\assets" "$pub\data\assets" /E /NFL /NDL /NJH /NJS | Out-Null }
+if (Test-Path "$Data\assets") {
+  & robocopy "$Data\assets" "$pub\data\assets" /E /NFL /NDL /NJH /NJS | Out-Null
+  $copyExitCode = $LASTEXITCODE
+  # Robocopy codes 0–7 are successful outcomes (including "files copied"); 8+ means a real copy failure.
+  if ($copyExitCode -ge 8) { throw "asset copy failed: robocopy exit code $copyExitCode" }
+  $global:LASTEXITCODE = 0
+}
 
 @"
 Анализатор Fisher Online $Version (FisherLogger) — помощник для The Fisher Online
