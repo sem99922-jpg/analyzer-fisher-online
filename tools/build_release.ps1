@@ -29,7 +29,7 @@ if ($p.ExitCode -ne 0 -or -not (Test-Path "$pub\FisherLogger95.exe")) { throw "p
 # reference data next to the exe (PacketDeepParser.ResolveDefaultDataDir prefers <exe>\data)
 New-Item -ItemType Directory "$pub\data" -Force | Out-Null
 Get-ChildItem $Data -File -Filter *.json | Copy-Item -Destination "$pub\data"
-if (Test-Path "$Data\assets") { robocopy "$Data\assets" "$pub\data\assets" /E /XD location_images /NFL /NDL /NJH /NJS | Out-Null }
+if (Test-Path "$Data\assets") { robocopy "$Data\assets" "$pub\data\assets" /E /NFL /NDL /NJH /NJS | Out-Null }
 
 @"
 Анализатор Fisher Online $Version (FisherLogger) — помощник для The Fisher Online
