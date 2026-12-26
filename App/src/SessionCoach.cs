@@ -196,9 +196,9 @@ namespace FisherLogger
             if (session == null || lastAny == null || (now - lastAny.Value).TotalMinutes > SessionGapMin) return snap;   // сейчас не рыбачите
             snap.Session = session;
             DateTime from = lastAny.Value.AddHours(-6);
-            var casts = new Dictionary<long, (long rod, int slot, int? code, DateTime first, DateTime last, long? loc)>();
+            var casts = new Dictionary<long, (long rod, int slot, int? code, DateTime first, DateTime last, long? loc, long? water)>();
             var place = new Dictionary<long, (double? x, double? z, double? bottom, double? above)>();
-            using (var q = new SqliteCommand("SELECT cast_id, rod_uid, rod_index, rod_code, MIN(timestamp), MAX(timestamp), MAX(location_id), AVG(bait_x), AVG(bait_z), AVG(depth2_raw), AVG(depth2_raw - depth1_raw) FROM server_checks " +
+            using (var q = new SqliteCommand("SELECT cast_id, rod_uid, rod_index, rod_code, MIN(timestamp), MAX(timestamp), MAX(CASE WHEN location_id > 0 THEN location_id END), AVG(bait_x), AVG(bait_z), AVG(depth2_raw), AVG(depth2_raw - depth1_raw), MAX(waterbody_id) FROM server_checks " +
                                              "WHERE session_id = $s AND cast_id IS NOT NULL AND timestamp >= $f AND timestamp <= $n GROUP BY cast_id", c))
             {
                 q.Parameters.AddWithValue("$s", session); q.Parameters.AddWithValue("$n", nowS); q.Parameters.AddWithValue("$f", from.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
@@ -206,7 +206,7 @@ namespace FisherLogger
                 while (r.Read())
                     if (Ts(r.IsDBNull(4) ? null : r.GetString(4)) is DateTime f && Ts(r.IsDBNull(5) ? null : r.GetString(5)) is DateTime l)
                     {
-                        casts[r.GetInt64(0)] = (r.IsDBNull(1) ? 0 : r.GetInt64(1), r.IsDBNull(2) ? 0 : (int)r.GetInt64(2), r.IsDBNull(3) ? null : (int)r.GetInt64(3), f, l, r.IsDBNull(6) ? null : r.GetInt64(6));
+                        casts[r.GetInt64(0)] = (r.IsDBNull(1) ? 0 : r.GetInt64(1), r.IsDBNull(2) ? 0 : (int)r.GetInt64(2), r.IsDBNull(3) ? null : (int)r.GetInt64(3), f, l, r.IsDBNull(6) ? null : r.GetInt64(6), r.IsDBNull(11) ? null : r.GetInt64(11));
                         double? Dn(int i) => r.IsDBNull(i) ? null : r.GetDouble(i);
                         place[r.GetInt64(0)] = (Dn(7), Dn(8), Dn(9) is double b ? b / 100.0 : null, Dn(10) is double ab ? Math.Max(0, ab / 100.0) : null);
                     }
@@ -325,16 +325,33 @@ namespace FisherLogger
                 return su;
             }
 
-            long? lastLoc = casts.Values.OrderByDescending(v => v.last).First().loc;
-            if (lastLoc is long sp) { snap.LocationId = BiteAnalytics.WaterFromSpawn(sp, new Dictionary<long, uint>()); snap.LocationName = locName?.Invoke(snap.LocationId) ?? ""; }
+            var spawnPairs = new List<(long spawn, long water)>();
+            using (var q = new SqliteCommand("SELECT DISTINCT spawn_locid, location_id FROM catches WHERE spawn_locid IS NOT NULL AND location_id IS NOT NULL AND location_id > 0", c))
+            using (var r = q.ExecuteReader()) while (r.Read()) spawnPairs.Add((r.GetInt64(0), r.GetInt64(1)));
+            var spawnToWater = BiteAnalytics.SpawnMap(spawnPairs);
+            var sessionWaters = new HashSet<uint>();
+            using (var q = new SqliteCommand("SELECT DISTINCT location_id FROM catches WHERE session_id = $s AND location_id IS NOT NULL AND location_id > 0", c))
+            {
+                q.Parameters.AddWithValue("$s", session);
+                using var r = q.ExecuteReader(); while (r.Read()) sessionWaters.Add((uint)r.GetInt64(0));
+            }
+            uint? sessionWater = sessionWaters.Count == 1 ? sessionWaters.First() : null;
+            uint? Water(long? spawn, long? direct)
+            {
+                if (direct is long wb && wb > 0) return (uint)wb;
+                if (spawn is long sp && sp > 0 && BiteAnalytics.WaterFromSpawn(sp, spawnToWater) is uint mapped) return mapped;
+                return sessionWater; // only when this session has exactly one observed waterbody
+            }
+            var lastCast = casts.Values.OrderByDescending(v => v.last).First();
+            snap.LocationId = Water(lastCast.loc, lastCast.water);
+            snap.LocationName = locName?.Invoke(snap.LocationId) ?? "";
             foreach (var g in casts.GroupBy(kv => kv.Value.rod))
             {
                 var all = g.OrderBy(kv => kv.Value.first).ToList();
                 var cur = all.Last();
                 // COACHLOC-01: после переезда на другой водоём счётчики удочки начинаются заново — считаем только забросы текущего водоёма
-                uint? Water(long? sp) => sp is long s ? BiteAnalytics.WaterFromSpawn(s, new Dictionary<long, uint>()) ?? (uint)s : null;
-                var curWater = Water(cur.Value.loc);
-                if (curWater.HasValue) all = all.Where(kv => Water(kv.Value.loc) is not uint w || w == curWater).ToList();
+                var curWater = Water(cur.Value.loc, cur.Value.water);
+                if (curWater.HasValue) all = all.Where(kv => Water(kv.Value.loc, kv.Value.water) is not uint w || w == curWater).ToList();
                 // BUGFIX-03: номер удочки берём из casts (авторитетно), server_checks — только запасной вариант
                 int slot = rodByCast.TryGetValue(cur.Key, out int rt) ? rt : cur.Value.slot;
                 var rod = new CoachRod

@@ -163,7 +163,7 @@ namespace FisherLogger
         }
 
         /// <summary>Stores the check (dedup by source key). Returns server_checks.id (0 = not stored).</summary>
-        public long OnCheck(ServerCheck c, string? sourceKey = null)
+        public long OnCheck(ServerCheck c, uint? waterbodyId = null, string? sourceKey = null)
         {
             if (c == null) return 0;
             lock (_sync)
@@ -172,7 +172,7 @@ namespace FisherLogger
                 var (castId, status) = _resolveCast(c.Rod);
                 long? cast = status == CastLifecycleTracker.Matched && castId > 0 ? castId : null;
                 long id = _db.SaveServerCheck(c, sid, cast, cast.HasValue ? status : (castId > 0 ? status : CastLifecycleTracker.Unmatched),
-                                              sourceKey ?? SourceKeyFor(sid, c));
+                                              sourceKey ?? SourceKeyFor(sid, c), waterbodyId);
                 if (id <= 0) return 0;
                 if (_last.TryGetValue(c.Rod, out var p) && p.Id == id) return id;   // duplicate processing of the same packet
                 _last[c.Rod] = new Pending { Id = id, At = c.Timestamp, RodCode = c.RodCode };

@@ -319,13 +319,14 @@ namespace FisherLogger
                     a.PublicDetail.Add(((uint)f, L(r[1]) is long lo2 ? (uint)lo2 : null, (int?)L(r[3]), (int?)L(r[4]), t));
                 }
 
-            var checks = new Dictionary<long, (List<long> locs, List<double> depth, List<double> chance, DateTime? last)>();
+            var checks = new Dictionary<long, (List<long> locs, List<long> waters, List<double> depth, List<double> chance, DateTime? last)>();
             var ticks = new Dictionary<long, TickInfo>();   // COACH-01
-            foreach (var r in Q(c, "SELECT cast_id, location_id, depth1_raw, flag_on_ground, response_shance, timestamp, bait_x, bait_z, grid_x, grid_z, rod_code, rod_uid, depth2_raw FROM server_checks WHERE cast_id IS NOT NULL"))
+            foreach (var r in Q(c, "SELECT cast_id, location_id, depth1_raw, flag_on_ground, response_shance, timestamp, bait_x, bait_z, grid_x, grid_z, rod_code, rod_uid, depth2_raw, waterbody_id FROM server_checks WHERE cast_id IS NOT NULL"))
             {
                 if (L(r[0]) is not long cid) continue;
-                if (!checks.TryGetValue(cid, out var e)) e = (new(), new(), new(), null);
-                if (L(r[1]) is long lo) e.locs.Add(lo);
+                if (!checks.TryGetValue(cid, out var e)) e = (new(), new(), new(), new(), null);
+                if (L(r[1]) is long lo && lo > 0) e.locs.Add(lo);
+                if (L(r[13]) is long water && water > 0) e.waters.Add(water);
                 if (L(r[3]) == 1 && D(r[2]) is double d) e.depth.Add(d);
                 if (Ts(r[5]) is DateTime t && (e.last == null || t > e.last)) e.last = t;
                 checks[cid] = e;
@@ -445,7 +446,12 @@ namespace FisherLogger
                 else if (at.GroundbaitItem is long g0 && g0 > 0)
                     at.Recipe = ItemName(g0) is { Length: > 0 } gn ? gn : "прикорм " + g0;
                 checks.TryGetValue(id, out var ck);
-                if (ck.locs != null && ck.locs.Count > 0)
+                if (ck.waters != null && ck.waters.Count > 0)
+                {
+                    long wb = ck.waters.GroupBy(v => v).OrderByDescending(g => g.Count()).First().Key;
+                    if (wb > 0) { at.Location = (uint)wb; at.LocationByRule = false; }
+                }
+                else if (ck.locs != null && ck.locs.Count > 0)
                 {
                     long spawn = ck.locs.GroupBy(v => v).OrderByDescending(g => g.Count()).First().Key;
                     if (WaterFromSpawn(spawn, spawnToWater) is uint wb) { at.Location = wb; at.LocationByRule = !spawnToWater.ContainsKey(spawn); }

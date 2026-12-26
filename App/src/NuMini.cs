@@ -322,6 +322,10 @@ namespace FisherLogger
                     using (var pn = new Pen(col, 1.5f)) g.DrawEllipse(pn, p.X - 6, p.Y - 6, 12, 12);
                     using var fn = NuTheme.F(7f, FontStyle.Bold);
                     TextRenderer.DrawText(g, (k.Rod + 1).ToString(CultureInfo.InvariantCulture), fn, new Rectangle((int)p.X - 6, (int)p.Y - 6, 12, 12), col, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    var depthRod = d.Rods.FirstOrDefault(r => r.Slot == k.Rod);
+                    if (depthRod?.Bottom is double liveBottom)
+                        Outlined(g, liveBottom.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м", fn,
+                            new PointF(Math.Clamp(p.X + 10, map.X + 16, map.Right - 16), Math.Clamp(p.Y - 10, map.Y + 8, map.Bottom - 8)), NuTheme.Text);
                 }
                 // last catch with its coordinates right on the map
                 if (lastCatch != null)
@@ -413,7 +417,7 @@ namespace FisherLogger
             int rows = Math.Max(1, d?.Rods.Count ?? 0);
             int touched = Touched(d).Count;
             int touchedH = touched > 0 ? 10 + 14 + touched * 15 : 0;
-            return StripH + 8 + rows * 46 + touchedH + 6;
+            return StripH + 8 + rows * 58 + touchedH + 6;
         }
 
         public static (string text, Color fg, Color bg) Pill(NuRod r)
@@ -443,7 +447,7 @@ namespace FisherLogger
             }
             foreach (var r in d.Rods)
             {
-                var row = new Rectangle(8, y, Width - 16, 40);
+                var row = new Rectangle(8, y, Width - 16, 52);
                 using (var path = NuTheme.Round(row, 8)) { using var b = new SolidBrush(Color.FromArgb(180, 0x1E, 0x31, 0x3B)); g.FillPath(b, path); }
                 TextRenderer.DrawText(g, (r.Slot + 1).ToString(CultureInfo.InvariantCulture), fn, new Point(row.X + 8, row.Y + 12), NuTheme.Muted, TextFormatFlags.NoPadding);
                 var (pt, pfg, pbg) = Pill(r);
@@ -453,19 +457,23 @@ namespace FisherLogger
                 TextRenderer.DrawText(g, pt, fp, new Point(pr.X + 7, pr.Y + 3), pfg, TextFormatFlags.NoPadding);
                 int tx = row.X + 26, tw = pr.X - tx - 8;
                 string bait = r.Bait.Length > 0 ? r.Bait : SoakCurve.RodName(r.RodCode);
-                TextRenderer.DrawText(g, bait, fb, new Rectangle(tx, row.Y + 5, tw, 16), NuTheme.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, bait, fb, new Rectangle(tx, row.Y + 4, tw, 16), NuTheme.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                string depthText = r.Bottom is double bd
+                    ? "дно " + bd.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м" + (r.Above is double ab ? " · наживка +" + ab.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м" : "")
+                    : "глубина: нет данных";
+                TextRenderer.DrawText(g, depthText, f, new Rectangle(tx, row.Y + 21, tw, 14), r.Bottom.HasValue ? NuTheme.Soft : NuTheme.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
                 // time in the water: bar (15 min = full) + minutes
                 string time = r.Active ? TimeSpan.FromMinutes(r.SoakMin).ToString(r.SoakMin >= 60 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture) : "";
                 var tsz = TextRenderer.MeasureText(g, time, f, Size.Empty, TextFormatFlags.NoPadding);
-                var bar = new Rectangle(tx, row.Y + 27, Math.Max(10, tw - tsz.Width - 8), 4);
+                var bar = new Rectangle(tx, row.Y + 41, Math.Max(10, tw - tsz.Width - 8), 4);
                 using (var b = new SolidBrush(Color.FromArgb(0x24, 0x36, 0x3F))) g.FillRectangle(b, bar);
                 if (r.Active)
                 {
                     var col = r.Level == 0 ? NuTheme.Ok : r.Level >= 2 ? NuTheme.Accent : Color.FromArgb(0x9A, 0xA9, 0xA6);
                     using var b = new SolidBrush(col); g.FillRectangle(b, bar.X, bar.Y, (int)(bar.Width * Math.Clamp(r.SoakMin / 15.0, 0.03, 1)), bar.Height);
                 }
-                TextRenderer.DrawText(g, time, f, new Point(bar.Right + 6, row.Y + 23), NuTheme.Muted, TextFormatFlags.NoPadding);
-                y += 46;
+                TextRenderer.DrawText(g, time, f, new Point(bar.Right + 6, row.Y + 37), NuTheme.Muted, TextFormatFlags.NoPadding);
+                y += 58;
             }
             // who touched the bait on this cast (s2c 1122: fish and weight that did not hook)
             // UI-02-7: показываем до 5 последних пустых поклёвок (а не только последнюю).

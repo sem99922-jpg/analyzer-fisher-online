@@ -1852,7 +1852,7 @@ namespace FisherLogger
         {
             try { _attempts?.NoteCheck(c.Rod, c.Timestamp == default ? DateTime.Now : c.Timestamp); }   // FIX-01
             catch (Exception ex) { Log("[ATTEMPT] проверка не учтена: " + ex.Message); }
-            try { _checks?.OnCheck(c); }
+            try { _checks?.OnCheck(c, _currentBaseId is int wb && wb > 0 ? (uint)wb : null); }
             catch (Exception ex) { Log("[CHECK] c2s 1120 не сохранён: " + ex.Message); }
         }
 

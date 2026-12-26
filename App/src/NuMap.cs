@@ -40,6 +40,7 @@ namespace FisherLogger
         public bool Active, Spinning, TrophyNormal;
         public double? X, Z;
         public int? RodCode; public double SoakMin; public int Level = -1; public string Status = "";
+        public double? Bottom, Above; // live server measurements: bottom depth and bait height above bottom
         public double? Chance; public int Bites, Empty;
         /// <summary>Who touched the bait on this cast (fish id, weight) — s2c 1122, as in the coach.</summary>
         public List<(uint fish, int weight)> EmptyFish = new();
@@ -70,6 +71,7 @@ namespace FisherLogger
                         Slot = r.Slot, Bait = r.Setup.Bait.Length > 0 ? r.Setup.Bait : r.Bait, Active = r.Active,
                         Tackle = ChanceSpots.TackleKey(r.Setup.Bait.Length > 0 ? r.Setup.Bait : r.Bait, r.HookPar),
                         Spinning = r.RodCode is int c && c is not (0 or 1), X = r.Setup.X, Z = r.Setup.Z,
+                        Bottom = r.Setup.Bottom, Above = r.Setup.Above,
                         RodCode = r.RodCode, SoakMin = r.SoakMin, Level = r.Level, Status = r.Status, TrophyNormal = r.TrophyNormal, EmptyFish = r.EmptyFish.ToList(),
                         EmptyRecent = r.RecentEmpty.Select(x => (x.Fish, x.Weight, x.At)).ToList(),
                         Chance = r.Chance, Bites = r.Bites, Empty = r.Empty

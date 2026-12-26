@@ -322,6 +322,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     rod_index INTEGER,
     rod_uid INTEGER,
     location_id INTEGER,
+    waterbody_id INTEGER,
     bait_uid INTEGER,
     addbait_uid INTEGER,
     bait_x REAL, bait_y REAL, bait_z REAL,
@@ -347,23 +348,24 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     response_match TEXT,
     source_key TEXT
 );");
+            EnsureColumnOn("server_checks", "waterbody_id", "INTEGER"); // real waterbody ID; location_id remains raw spawn-point ID
             Execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_server_checks_src ON server_checks(source_key) WHERE source_key IS NOT NULL;");
             Execute("CREATE INDEX IF NOT EXISTS idx_server_checks_rod_ts ON server_checks(session_id, rod_index, timestamp);");
         }
 
         /// <summary>NEXT-BITE-IMPLEMENT-01: stores one outgoing check (an observation, not an attempt). Returns its id (existing id on duplicate).</summary>
-        public long SaveServerCheck(ServerCheck c, string? sessionId, long? castId, string castMatchStatus, string sourceKey)
+        public long SaveServerCheck(ServerCheck c, string? sessionId, long? castId, string castMatchStatus, string sourceKey, uint? waterbodyId = null)
         {
             if (c == null) return 0;
             lock (_sync)
             {
                 if (_connection == null) return 0;
                 using (var cmd = new SqliteCommand(@"
-INSERT INTO server_checks (timestamp, session_id, cast_id, cast_match_status, rod_index, rod_uid, location_id, bait_uid, addbait_uid,
+INSERT INTO server_checks (timestamp, session_id, cast_id, cast_match_status, rod_index, rod_uid, location_id, waterbody_id, bait_uid, addbait_uid,
     bait_x, bait_y, bait_z, grid_x, grid_y, grid_z, depth1_raw, depth2_raw,
     flag_moving, flag_on_ground, flag_top_down, flag_simple_play, flag_active_retrieve, flag_ground_event, flag7_raw,
     distance, rod_code, trolling, payload_hex, provenance, confidence, source_key)
-VALUES (@ts, @sid, @cast, @cms, @rod, @uid, @loc, @bait, @add, @bx, @by, @bz, @gx, @gy, @gz, @d1, @d2,
+VALUES (@ts, @sid, @cast, @cms, @rod, @uid, @loc, @water, @bait, @add, @bx, @by, @bz, @gx, @gy, @gz, @d1, @d2,
     @f0, @f1, @f2, @f3, @f4, @f5, @f6, @dist, @code, @troll, @hex, @prov, 'CONFIRMED_LAYOUT', @sk)
 ON CONFLICT(source_key) WHERE source_key IS NOT NULL DO NOTHING;", _connection))
                 {
@@ -373,7 +375,8 @@ ON CONFLICT(source_key) WHERE source_key IS NOT NULL DO NOTHING;", _connection))
                     cmd.Parameters.AddWithValue("@cms", castMatchStatus);
                     cmd.Parameters.AddWithValue("@rod", c.Rod);
                     cmd.Parameters.AddWithValue("@uid", c.RodUid);
-                    cmd.Parameters.AddWithValue("@loc", c.LocId);
+                    cmd.Parameters.AddWithValue("@loc", c.LocId); // raw spawn-point ID from c2s 1120
+                    cmd.Parameters.AddWithValue("@water", (object?)waterbodyId ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("@bait", c.BaitUid);
                     cmd.Parameters.AddWithValue("@add", c.AddBaitUid);
                     cmd.Parameters.AddWithValue("@bx", c.BaitX); cmd.Parameters.AddWithValue("@by", c.BaitY); cmd.Parameters.AddWithValue("@bz", c.BaitZ);
