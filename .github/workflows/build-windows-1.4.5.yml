@@ -1,0 +1,64 @@
+name: Build Analyzer Fisher Online from clean 1.4.5 base
+
+on:
+  push:
+    branches: [repair/from-upstream-1.4.5]
+    paths:
+      - "App/**"
+      - "Data/**"
+      - "tools/build_release.ps1"
+      - ".github/workflows/build-windows-1.4.5.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout clean 1.4.5 repair branch
+        uses: actions/checkout@v4
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Build framework-dependent Windows x64 ZIP
+        shell: pwsh
+        run: |
+          try {
+            ./tools/build_release.ps1 -Version 1.4.6 -Out ./out
+          } catch {
+            if (Test-Path ./out/publish_1.4.6.log) {
+              Get-Content ./out/publish_1.4.6.log
+            }
+            throw
+          }
+      - name: Verify packaged maps and location images
+        shell: pwsh
+        run: |
+          $zip = "./out/AnalyzerFisherOnline-1.4.6-win-x64.zip"
+          if (!(Test-Path $zip)) { throw "Release ZIP was not created" }
+          $check = "./out/package_check"
+          Expand-Archive -Path $zip -DestinationPath $check -Force
+          $required = @(
+            "$check/data/assets/maps/map_registry.json",
+            "$check/data/assets/maps/tfbase_001_2048.png",
+            "$check/data/assets/location_images/location_1.png",
+            "$check/FisherLogger95.exe"
+          )
+          foreach ($file in $required) {
+            if (!(Test-Path $file)) { throw "Missing packaged file: $file" }
+          }
+          $mapCount = (Get-ChildItem "$check/data/assets/maps" -Filter "tfbase_*_2048.png" -File).Count
+          if ($mapCount -lt 10) { throw "Too few map backgrounds in package: $mapCount" }
+          "Verified map backgrounds: $mapCount"
+      - name: Upload Windows ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnalyzerFisherOnline-1.4.6-win-x64
+          path: |
+            out/AnalyzerFisherOnline-1.4.6-win-x64.zip
+            out/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
