@@ -1201,7 +1201,7 @@ namespace FisherLogger
                         fishId = BitConverter.ToInt32(data, 11 + slen + 20);
                     var ev = new DeepCatchData
                     {
-                        Timestamp = timestamp, PacketLength = data.Length, MessageType = "BITE_1120", IsClientPacket = false,
+                        Timestamp = timestamp, PacketLength = data.Length, MessageType = "EARLY_BITE_1120", IsClientPacket = false,
                         RodIndex = rod, Weight = weight > 0 && weight <= 200_000 ? (uint)weight : null,
                         FishLangId = fishId is > 0 and < 100_000 ? (uint)fishId.Value : null,
                         RawText = "vsft bite rod=" + rod + " weight=" + weight
@@ -1255,6 +1255,7 @@ namespace FisherLogger
                     uint baseId = BitConverter.ToUInt32(data, 28);
                     if (rod <= 15 && fishLangId > 0 && fishLangId < 100_000 && weight > 0 && weight <= 200_000)
                     {
+                        Report("[VSFT] CATCH_SUMMARY принят: rod=" + rod + " fish=" + fishLangId + " weight=" + weight + " bytes=" + data.Length);
                         var ev = new DeepCatchData
                         {
                             Timestamp = timestamp, PacketLength = data.Length, MessageType = "CATCH_SUMMARY", IsClientPacket = false,
@@ -1266,6 +1267,11 @@ namespace FisherLogger
                         };
                         list.Add(ev);
                     }
+                    else
+                    {
+                        Report("[VSFT] CATCH_SUMMARY отклонён: rod=" + rod + " fish=" + fishLangId +
+                            " weight=" + weight + " bytes=" + data.Length);
+                    }
                 }
                 else if (cmd == 105 || cmd == 255)
                 {
@@ -1273,7 +1279,11 @@ namespace FisherLogger
                         ServerTimeDetected?.Invoke(gt, timestamp);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Report("[VSFT] ошибка разбора cmd=" + cmd + " fromServer=" + fromServer +
+                    " bytes=" + (data?.Length ?? 0) + ": " + ex.Message);
+            }
             return list;
         }
 
