@@ -1182,13 +1182,25 @@ namespace FisherLogger
         {
             try
             {
+                // Keep parsing at normal OS priority even though the application itself
+                // yields CPU to the game. This avoids a growing packet backlog.
+                try { Thread.CurrentThread.Priority = ThreadPriority.AboveNormal; } catch { }
                 CpuTopology.TryPinCurrentThread(Log);
                 while (!ct.IsCancellationRequested)
                 {
                     var item = _packetQueue!.Take(ct);
                     if (!item.HasValue) break;
+
                     ProcessPayload(item.Value.Data, item.Value.FromServer,
                         item.Value.Timestamp, item.Value.IsUdp, item.Value.ConnectionEpoch, item.Value.Segment);
+
+                    // When traffic arrives in bursts, consume already queued packets
+                    // immediately instead of repeatedly blocking and waking the parser.
+                    while (!ct.IsCancellationRequested && _packetQueue.TryTake(out var next))
+                    {
+                        ProcessPayload(next.Data, next.FromServer,
+                            next.Timestamp, next.IsUdp, next.ConnectionEpoch, next.Segment);
+                    }
                 }
             }
             catch (OperationCanceledException) { }
