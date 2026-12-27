@@ -167,6 +167,7 @@ namespace FisherLogger
         internal readonly CheckBox NGold = new() { Text = "Трофей: золотая рамка и свечение", AutoSize = true };
         internal readonly CheckBox NSound = new() { Text = "Звук при поклёвке", AutoSize = true };
         internal readonly TrackBar NVolume = new() { Minimum = 0, Maximum = 100, TickFrequency = 10, Width = 300, AutoSize = false, Height = 32 };
+        internal readonly Label NVolumeText = new() { AutoSize = true, ForeColor = Theme.TextMuted, Text = "80%", Padding = new Padding(0, 8, 0, 0) };
         internal readonly ComboBox[] NSounds = Enumerable.Range(0, 4).Select(_ => new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 }).ToArray();
         internal readonly Label NArrangeState = new() { AutoSize = true, ForeColor = Theme.TextMuted };
         private const string SndDefault = "По умолчанию", SndNone = "Без звука";
@@ -217,7 +218,11 @@ namespace FisherLogger
             p.Controls.Add(H("Звук"));
             p.Controls.Add(NSound);
             var s2 = Table();
-            RowTo(s2, "Громкость", NVolume);
+            NVolumeText.Text = NVolume.Value.ToString() + "%";
+            NVolume.ValueChanged += (s, e) => NVolumeText.Text = NVolume.Value.ToString() + "%";
+            var volumeRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.LeftToRight };
+            volumeRow.Controls.Add(NVolume); volumeRow.Controls.Add(NVolumeText);
+            RowTo(s2, "Громкость", volumeRow);
             RowTo(s2, "Звук не длиннее, с", NMaxSound);
             for (int i = 0; i < 4; i++)
             {
