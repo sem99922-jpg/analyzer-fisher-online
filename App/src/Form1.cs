@@ -2591,9 +2591,12 @@ namespace FisherLogger
                     catch (InvalidOperationException) { }
                 }
 
+                int? biteClass = ev.Bite?.Windex ?? (ev.Windex.HasValue ? (int)ev.Windex.Value : null);
                 Log("РАННЯЯ ПОКЛЁВКА: " +
                     (string.IsNullOrEmpty(ev.FishName) ? "(вид?)" : ev.FishName) +
-                    " " + ev.Weight + "гр");
+                    " " + ev.Weight + "гр класс=" +
+                    (biteClass.HasValue ? BiteToastRenderer.GradeText(biteClass) : "не определён") +
+                    (string.IsNullOrEmpty(ev.RawText) ? "" : " [" + ev.RawText + "]"));
             }
             catch (Exception ex)
             {
