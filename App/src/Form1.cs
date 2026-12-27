@@ -153,7 +153,7 @@ namespace FisherLogger
             }
 
             bool enableCapture = true; // NEXT-123: capture on by default
-            AlertsOnly = false;
+            AlertsOnly = true; // эта отдельная сборка запускается сразу в режиме оповещений
             string? dataDir = null;
             if (args != null)
                 for (int i = 0; i < args.Length; i++)
@@ -161,6 +161,7 @@ namespace FisherLogger
                     if (args[i] == "--capture") enableCapture = true;
                     else if (args[i] == "--no-capture") enableCapture = false; // NEXT-123
                     else if (args[i] == "--alerts-only") AlertsOnly = true;
+                    else if (args[i] == "--full") AlertsOnly = false;
                     else if (args[i] == "--tray") StartInTray = true;            // NOTIFY-02: запуск вместе с игрой — сразу в трей
                     else if (args[i] == "--diag") DiagRequested = true;          // AUDIT-04 (G1): построчная диагностика пакетов
                     else if (args[i] == "--data-dir" && i + 1 < args.Length) dataDir = args[++i];
