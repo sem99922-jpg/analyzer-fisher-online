@@ -540,7 +540,7 @@ namespace FisherLogger
             Shown += (s, e) => { if (!_suppressPersistence && !AlertsOnly) TryAutoStartCompanion(); }; // NEXT-ANDROID-03
             IconLoader.Logger = Log; // DESIGN: missing icon files are logged once
 
-            if (!_suppressPersistence)
+            if (!_suppressPersistence && !AlertsOnly)
             {
                 try
                 {
@@ -566,7 +566,8 @@ namespace FisherLogger
             try { if (_db != null) lock (_weatherLock) _weatherIndex = _db.GetWeatherRecords(); }
             catch (Exception ex) { Log("[WEATHER] история погоды не загружена: " + ex.Message); }
 
-            LoadData();
+            if (!AlertsOnly) LoadData(); // alerts-only: не читаем и не загружаем историю уловов
+            else { catches.Clear(); idMap.Clear(); }
             Log("База: предметов " + _deepParser.ItemCount +
                 ", наживок/приманок " + _deepParser.BaitCount +
                 ", рыб " + _deepParser.FishRecordCount + " (" + _deepParser.FishCount + " ID)" +
@@ -577,8 +578,8 @@ namespace FisherLogger
             CpuTopology.LogTopology(Log);
             if (startServices)
             {
-                // CSV с расширенными колонками доступен сразу, ещё до первой поимки.
-                ExportCsv();
+                // История и экспорт в alerts-only не используются.
+                if (!AlertsOnly) ExportCsv();
 
                 // AUDIT-04 (G1): построчная диагностика каждого пакета — только по запросу (--diag): раньше она 5 минут после запуска
                 // писала строку на каждый кадр игры (файл + окно журнала) и нагружала ПК во время игры
@@ -601,7 +602,8 @@ namespace FisherLogger
                     "R-Age", "theFisher", "Player.log");
                 string playerLogPath = System.IO.File.Exists(localLowLog) ? localLowLog : localLog;
 
-                fishLogMonitor = new FishLogMonitor(playerLogPath);
+                if (!AlertsOnly) fishLogMonitor = new FishLogMonitor(playerLogPath);
+                if (fishLogMonitor != null)
                 fishLogMonitor.FishDetected += OnFishDetected;
                 fishLogMonitor.OtherPlayerCatchDetected += OnOtherPlayerCatch;
                 fishLogMonitor.BaseLoaded += OnBaseLoaded;
@@ -617,14 +619,16 @@ namespace FisherLogger
                 Log("Мониторинг Player.log запущен: " + playerLogPath);
                 Log("Готов к работе. Парсинг чата myfish активен.");
 
-                pollTimer = new System.Windows.Forms.Timer();
+                if (!AlertsOnly) pollTimer = new System.Windows.Forms.Timer();
+                if (pollTimer != null)
                 pollTimer.Interval = 500;
                 pollTimer.Tick += (s, e) => { ProcessPending(); if (!AlertsOnly) { SweepQuietCasts(); AdvisorLearnTick(); } };
                 pollTimer.Start();
 
                 // UI-обновления не чаще раза в секунду: очередь/статус
                 // не должны перерисовываться на каждый пакет.
-                uiRefreshTimer = new System.Windows.Forms.Timer();
+                if (!AlertsOnly) uiRefreshTimer = new System.Windows.Forms.Timer();
+                if (uiRefreshTimer != null)
                 uiRefreshTimer.Interval = 1000;
                 uiRefreshTimer.Tick += (s, e) =>
                 {
@@ -637,7 +641,8 @@ namespace FisherLogger
 
                 // Если CATCH_SUMMARY не пришёл за 90 секунд — фиксируем
                 // наживку как «(не определена)», чтобы «...» не висело вечно.
-                baitTimeoutTimer = new System.Windows.Forms.Timer();
+                if (!AlertsOnly) baitTimeoutTimer = new System.Windows.Forms.Timer();
+                if (baitTimeoutTimer != null)
                 baitTimeoutTimer.Interval = 5000;
                 baitTimeoutTimer.Tick += (s, e) => ProcessBaitTimeouts();
                 baitTimeoutTimer.Start();
@@ -1113,6 +1118,8 @@ namespace FisherLogger
                     }
                     try
                     {
+                        if (!AlertsOnly)
+                        {
                         string capPath = System.IO.Path.Combine(AppPaths.BaseDirectory, "capture.pcapng");
                         // FIX-03: keep the previous run's capture (it used to be erased on every launch).
                         // If it cannot be moved, the writer is NOT opened over it (no capture file this run).
@@ -1123,6 +1130,7 @@ namespace FisherLogger
                         _pcapNgWriter = new PcapNgWriter(capPath, 1, background: true);   // AUDIT-04 (C1): запись на диск — в своём потоке
                 _pcapNgWriter.OnError = msg => Log("PCAPNG запись прервана: " + msg);
                         Log("PCAPNG: " + capPath + (linkType == CaptureFrameNormalizer.DltEthernet ? "" : " (кадры приведены к Ethernet)"));
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -1876,6 +1884,7 @@ namespace FisherLogger
 
         private void OnServerCheck(ServerCheck c)
         {
+            if (AlertsOnly) return;
             try { _attempts?.NoteCheck(c.Rod, c.Timestamp == default ? DateTime.Now : c.Timestamp); }   // FIX-01
             catch (Exception ex) { Log("[ATTEMPT] проверка не учтена: " + ex.Message); }
             try { _checks?.OnCheck(c, _currentBaseId is int wb && wb > 0 ? (uint)wb : null); }
@@ -2061,7 +2070,7 @@ namespace FisherLogger
         /// <summary>NEXT-ANALYTICS-04: s2c 1120 flag=1 bite → cast_events 'bite' (the notification path is separate).</summary>
         private void OnBitePersist(PacketDeepParser.DeepCatchData ev)
         {
-            if (ev == null) return;
+            if (AlertsOnly || ev == null) return;
             SaveRodEvent("bite", ev, isClient: false);
             try { _checks?.OnResponse("bite", ev.RodIndex, ev.Timestamp == default ? DateTime.Now : ev.Timestamp, null); }
             catch (Exception ex) { Log("[CHECK] ответ не сопоставлен: " + ex.Message); }
@@ -2608,6 +2617,7 @@ namespace FisherLogger
 
         private void OnDeepFullCatch(PacketDeepParser.DeepCatchData ev)
         {
+            if (AlertsOnly) return;
             try
             {
                 if (!ev.Weight.HasValue) return;
@@ -2684,6 +2694,7 @@ namespace FisherLogger
 
         private void OnSummaryOnly(PacketDeepParser.DeepCatchData ev)
         {
+            if (AlertsOnly) return;
             try
             {
                 var catchData = DeepCatchSession.ToCatchData(ev);
@@ -3374,7 +3385,7 @@ namespace FisherLogger
         /// </summary>
         private void FinalizeCatch(CatchData catchData, bool notify, string logPrefix)
         {
-            if (catchData == null) return;
+            if (AlertsOnly || catchData == null) return;
             // NEXT-SESSION-54C: CatchData — класс без Equals/GetHashCode, поэтому catches.Contains
             // = ссылочное равенство. Проверяем стабильный record_id, чтобы другой экземпляр той же
             // установленной записи не добавил дубль в память/историю (БД защищена upsert по record_id).
@@ -4812,7 +4823,7 @@ namespace FisherLogger
                 Log("[QUEUE] Потеряно пакетов при переполнении: " + _packetQueue.Dropped);
             try { _packetQueue?.Dispose(); } catch { }
 
-            if (!_suppressPersistence)
+            if (!_suppressPersistence && !AlertsOnly)
             {
                 try
                 {
