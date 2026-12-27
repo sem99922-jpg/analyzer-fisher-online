@@ -59,8 +59,8 @@ jobs:
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.7-alerts-only-test5
-          name: Analyzer Fisher Online 1.4.7 — Оповещения (тест 5)
+          tag_name: v1.4.7-alerts-only-test6
+          name: Analyzer Fisher Online 1.4.7 — Оповещения (тест 6)
           target_commitish: simplified/alerts-only-1.4.5
           prerelease: true
           make_latest: false
