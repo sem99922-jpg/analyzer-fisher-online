@@ -10,7 +10,8 @@ param(
   # (Microsoft.NETCore.App.Runtime.win-x64 + WindowsDesktop) — one-time download, only with the owner's OK.
   [switch]$SelfContained,
   # optional: the signed release APK of the phone app; copied as FisherCompanion-<ver>.apk and added to SHA256SUMS.txt
-  [string]$Apk
+  [string]$Apk,
+  [switch]$AlertsOnly
 )
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "version must be X.Y.Z" }
@@ -30,9 +31,13 @@ if ($p.ExitCode -ne 0 -or -not (Test-Path "$pub\FisherLogger95.exe")) { throw "p
 New-Item -ItemType Directory "$pub\data" -Force | Out-Null
 Get-ChildItem $Data -File -Filter *.json | Copy-Item -Destination "$pub\data"
 if (Test-Path "$Data\assets") {
-  & robocopy "$Data\assets" "$pub\data\assets" /E /NFL /NDL /NJH /NJS | Out-Null
+  if ($AlertsOnly) {
+    # Keep fish/item artwork, but omit map backgrounds and the map registry.
+    & robocopy "$Data\assets" "$pub\data\assets" /E /XD "$Data\assets\maps" /NFL /NDL /NJH /NJS | Out-Null
+  } else {
+    & robocopy "$Data\assets" "$pub\data\assets" /E /NFL /NDL /NJH /NJS | Out-Null
+  }
   $copyExitCode = $LASTEXITCODE
-  # Robocopy codes 0–7 are successful outcomes (including "files copied"); 8+ means a real copy failure.
   if ($copyExitCode -ge 8) { throw "asset copy failed: robocopy exit code $copyExitCode" }
   $global:LASTEXITCODE = 0
 }
