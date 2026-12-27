@@ -37,18 +37,28 @@ namespace FisherLogger
         private readonly SemaphoreSlim _signal = new(0);
         private const int MaxQueued = 50_000;
         private long _dropped;
+        private int _queued;
         private bool _disposed;
 
-        public int Count => _queue.Count;
+        // ConcurrentQueue.Count scans the queue. Do not call it on every captured packet.
+        public int Count => Math.Max(0, Volatile.Read(ref _queued));
         public long Dropped => Interlocked.Read(ref _dropped);
 
         public bool Enqueue(byte[] data, bool fromServer, DateTime timestamp, bool isUdp = false, long connectionEpoch = 0, TcpSegment? segment = null)
         {
             if (_disposed || data == null || data.Length == 0) return false;
-            if (_queue.Count >= MaxQueued)
+
+            // Reserve capacity atomically without the O(n) ConcurrentQueue.Count call.
+            while (true)
             {
-                Interlocked.Increment(ref _dropped);
-                return false;
+                int queued = Volatile.Read(ref _queued);
+                if (queued >= MaxQueued)
+                {
+                    Interlocked.Increment(ref _dropped);
+                    return false;
+                }
+                if (Interlocked.CompareExchange(ref _queued, queued + 1, queued) == queued)
+                    break;
             }
 
             _queue.Enqueue(new PacketItem(data, fromServer, timestamp, isUdp, connectionEpoch, segment));
@@ -67,7 +77,22 @@ namespace FisherLogger
                 return null;
             }
 
-            return _queue.TryDequeue(out PacketItem item) ? item : null;
+            if (_queue.TryDequeue(out PacketItem item))
+            {
+                Interlocked.Decrement(ref _queued);
+                return item;
+            }
+            return null;
+        }
+
+        /// <summary>Non-blocking dequeue used to drain a burst without one blocking wait per packet.</summary>
+        public bool TryTake(out PacketItem item)
+        {
+            item = default;
+            if (!_signal.Wait(0)) return false;
+            if (!_queue.TryDequeue(out item)) return false;
+            Interlocked.Decrement(ref _queued);
+            return true;
         }
 
         public async Task<PacketItem?> DequeueAsync(CancellationToken ct)
@@ -81,7 +106,12 @@ namespace FisherLogger
                 return null;
             }
 
-            return _queue.TryDequeue(out PacketItem item) ? item : null;
+            if (_queue.TryDequeue(out PacketItem item))
+            {
+                Interlocked.Decrement(ref _queued);
+                return item;
+            }
+            return null;
         }
 
         public void Dispose()
