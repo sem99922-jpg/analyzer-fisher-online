@@ -1,0 +1,70 @@
+name: Build Analyzer Fisher Online — Alerts Only
+
+on:
+  push:
+    branches: [simplified/alerts-only-1.4.5]
+    paths:
+      - "App/**"
+      - "Data/**"
+      - "tools/build_release.ps1"
+      - ".github/workflows/build-alerts-only.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout alerts-only branch
+        uses: actions/checkout@v4
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Build framework-dependent Windows x64 ZIP without map assets
+        shell: pwsh
+        run: |
+          try {
+            ./tools/build_release.ps1 -Version 1.4.7 -AlertsOnly -Out ./out
+          } catch {
+            if (Test-Path ./out/publish_1.4.7.log) {
+              Get-Content ./out/publish_1.4.7.log
+            }
+            throw
+          }
+      - name: Verify alerts-only package
+        shell: pwsh
+        run: |
+          $zip = "./out/AnalyzerFisherOnline-1.4.7-win-x64.zip"
+          if (!(Test-Path $zip)) { throw "Release ZIP was not created" }
+          $check = "./out/package_check"
+          Expand-Archive -Path $zip -DestinationPath $check -Force
+          if (!(Test-Path "$check/FisherLogger95.exe")) { throw "Missing FisherLogger95.exe" }
+          if (Test-Path "$check/data/assets/maps") { throw "Map assets must not be included in alerts-only ZIP" }
+          $dataFiles = @(Get-ChildItem "$check/data" -Filter "*.json" -File)
+          if ($dataFiles.Count -lt 1) { throw "Parser reference data is missing" }
+          "Verified executable, parser data, and no map asset directory."
+      - name: Upload Windows ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnalyzerFisherOnline-1.4.7-alerts-only-win-x64
+          path: |
+            out/AnalyzerFisherOnline-1.4.7-win-x64.zip
+            out/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish alerts-only test release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.4.7-alerts-only-test1
+          name: Analyzer Fisher Online 1.4.7 — Оповещения (тест 1)
+          target_commitish: simplified/alerts-only-1.4.5
+          prerelease: true
+          make_latest: false
+          generate_release_notes: true
+          files: |
+            out/AnalyzerFisherOnline-1.4.7-win-x64.zip
+            out/SHA256SUMS.txt
