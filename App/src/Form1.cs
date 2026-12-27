@@ -2605,7 +2605,7 @@ namespace FisherLogger
 
                 Log("РАННЯЯ ПОКЛЁВКА: " +
                     (string.IsNullOrEmpty(ev.FishName) ? "(вид?)" : ev.FishName) +
-                    " " + ev.Weight + "гр, класс=" + (ev.Bite?.Windex.ToString() ?? ev.Windex?.ToString() ?? "НЕ РАЗОБРАН") +
+                    " " + ev.Weight + "гр, класс=" + (ev.Bite != null ? ev.Bite.Windex.ToString() : ev.Windex?.ToString() ?? "НЕ РАЗОБРАН") +
                     (string.IsNullOrEmpty(ev.RawText) ? "" : ", raw=" + ev.RawText));
             }
             catch (Exception ex)
