@@ -153,12 +153,14 @@ namespace FisherLogger
             }
 
             bool enableCapture = true; // NEXT-123: capture on by default
+            AlertsOnly = false;
             string? dataDir = null;
             if (args != null)
                 for (int i = 0; i < args.Length; i++)
                 {
                     if (args[i] == "--capture") enableCapture = true;
                     else if (args[i] == "--no-capture") enableCapture = false; // NEXT-123
+                    else if (args[i] == "--alerts-only") AlertsOnly = true;
                     else if (args[i] == "--tray") StartInTray = true;            // NOTIFY-02: запуск вместе с игрой — сразу в трей
                     else if (args[i] == "--diag") DiagRequested = true;          // AUDIT-04 (G1): построчная диагностика пакетов
                     else if (args[i] == "--data-dir" && i + 1 < args.Length) dataDir = args[++i];
@@ -189,7 +191,7 @@ namespace FisherLogger
             Application.SetCompatibleTextRenderingDefault(false);
             WheelGuard.Install();   // UIFIX-02: колесо мыши — прокрутка страницы, а не смена значений списков
             if (!SingleInstance()) return;          // ui01_review3 #1: the second start only brings the running window forward
-            LanguageForm.EnsureChosen(ask: true);   // RELEASE-03: первый запуск — выбор языка
+            if (!AlertsOnly) LanguageForm.EnsureChosen(ask: true);   // RELEASE-03: выбор языка только в полной версии
             UiTranslator.Start();
             Application.Run(new Form1(startServices: true, enableCapture: enableCapture));
             // FEAT-15 (EXIT-01): всё сохранено в OnFormClosing; оставшиеся потоки (захват, сторонние библиотеки) не должны держать процесс
@@ -199,6 +201,7 @@ namespace FisherLogger
 
         private static System.Threading.Mutex? _single;
         private static System.Threading.EventWaitHandle? _showSignal;
+        public static bool AlertsOnly;
         /// <summary>One FisherLogger per data folder. A second start signals the first one to show its window and exits.
         /// After an update the old copy may still be closing: wait for it a few seconds first.</summary>
         private static bool SingleInstance()
@@ -531,9 +534,9 @@ namespace FisherLogger
             _deepParser.FishTakenDetected += OnFishTaken;     // FIX-01
             CatchNotificationForm.Logger = Log;
             BiteToastManager.Log = Log; MciAudio.Log = Log;   // NOTIFY-02
-            Shown += (s, e) => StartOverlay(); // OVERLAY
-            Shown += (s, e) => { if (!_suppressPersistence) StartAutoUpdateCheck(); }; // RELEASE-02
-            Shown += (s, e) => { if (!_suppressPersistence) TryAutoStartCompanion(); }; // NEXT-ANDROID-03
+            Shown += (s, e) => { if (AlertsOnly) StartTray(); else StartOverlay(); }; // alerts-only: без радара и мини-карты
+            Shown += (s, e) => { if (!_suppressPersistence && !AlertsOnly) StartAutoUpdateCheck(); }; // RELEASE-02
+            Shown += (s, e) => { if (!_suppressPersistence && !AlertsOnly) TryAutoStartCompanion(); }; // NEXT-ANDROID-03
             IconLoader.Logger = Log; // DESIGN: missing icon files are logged once
 
             if (!_suppressPersistence)
@@ -652,6 +655,7 @@ namespace FisherLogger
                 else
                     Log("NEXT-99: захват выключен (--capture включает)");
             }
+            if (AlertsOnly) BuildAlertsOnlyShell();
         }
 
         private TableLayoutPanel? _rootLayout;
@@ -4713,9 +4717,9 @@ namespace FisherLogger
             {
                 SoundBank.EnsureDefaults();
                 GameLaunch.Ensure();
-                _tray = new TrayController(this, () => _appSettings.Window ??= new WindowSettings(), Log, () => _overlay?.Toggle(), () => { try { _appSettings.Save(); } catch { } });
+                _tray = new TrayController(this, () => _appSettings.Window ??= new WindowSettings(), Log, () => { if (!AlertsOnly) _overlay?.Toggle(); }, () => { try { _appSettings.Save(); } catch { } });
                 _tray.Exit = ExitApp;               // FEAT-09: «Выход» в меню значка закрывает программу
-                _tray.ToggleMap = ToggleGameMap;   // GAMEMAP-01: F12 — карта на весь экран
+                if (!AlertsOnly) _tray.ToggleMap = ToggleGameMap;   // GAMEMAP-01: карта только в полной версии
                 _tray.Start(StartInTray);
                 NuStartup();                       // FEAT-11: новый интерфейс (бета)
             }
