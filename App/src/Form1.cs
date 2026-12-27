@@ -168,6 +168,9 @@ namespace FisherLogger
                     else if (args[i] == "--capture-interface" && i + 1 < args.Length) CaptureInterfaceOverride = args[++i]; // NEXT-107
                 }
 
+            // Отдельная папка сессии, чтобы облегчённая версия не конфликтовала с полной в SingleInstance.
+            if (AlertsOnly) AppPaths.BaseDirectory = Path.Combine(AppInfo.UserDir, "alerts-only");
+
             if (dataDir != null)
             {
                 string full = Path.GetFullPath(dataDir);
