@@ -1207,13 +1207,20 @@ namespace FisherLogger
                     if (meta != null && (meta.FishId != fishId || meta.Weight != weight || meta.Rod != rod))
                         meta = null;
                     if (meta == null)
-                        Report("[BITE] VSFT s2c 1120 flag=1: метаданные класса не разобраны (длина " + data.Length + ")");
+                    {
+                        int required = 11 + slen + 32;
+                        int tailStart = Math.Min(data.Length, Math.Max(0, 11 + slen));
+                        string tail = Convert.ToHexString(data, tailStart, Math.Min(16, data.Length - tailStart));
+                        Report("[BITE] VSFT s2c 1120 flag=1: класс не разобран; len=" + data.Length +
+                               " slen=" + slen + " minLen=" + required + " tail=" + tail);
+                    }
 
                     var ev = new DeepCatchData
                     {
                         Timestamp = timestamp, PacketLength = data.Length, MessageType = "EARLY_BITE_1120", IsClientPacket = false,
                         RodIndex = rod, Weight = weight > 0 && weight <= 200_000 ? (uint)weight : null,
                         FishLangId = fishId is > 0 and < 100_000 ? (uint)fishId.Value : null,
+                        FishName = fishId is > 0 and < 100_000 ? ResolveFishName(null, (uint)fishId.Value) : null,
                         Windex = meta != null ? (uint)meta.Windex : null,
                         Bite = meta,
                         RawText = "vsft bite rod=" + rod + " weight=" + weight +
