@@ -7,6 +7,31 @@ namespace FisherLogger
     public partial class Form1
     {
         private Label? _alertsOnlyState;
+
+        private void OpenAlertsOnlySoundSettings()
+        {
+            try
+            {
+                using var dialog = new AlertsOnlySoundSettingsForm(_appSettings.Notify);
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                var updated = _appSettings.Clone();
+                updated.Notify = dialog.Result;
+                updated.Save(Log);
+                _appSettings = updated;
+                Log("[SETTINGS] Настройки звука сохранены: " + AppSettings.FilePath
+                    + "; громкость " + updated.Notify.Volume + "%; отдельные сигналы для четырёх классов.");
+            }
+            catch (Exception ex)
+            {
+                Log("[SETTINGS] Не удалось открыть или сохранить настройки звука: " + ex);
+                MessageBox.Show(this,
+                    "Не удалось открыть или сохранить настройки звука.\n\n" + ex.Message,
+                    "Настройки звука", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+
         private System.Windows.Forms.Timer? _alertsOnlyTimer;
 
         private void BuildAlertsOnlyShell()
@@ -62,9 +87,9 @@ namespace FisherLogger
                 Padding = new Padding(0, 5, 0, 0)
             };
 
-            var settings = new Button { Text = "Звук и уведомления", Width = 165, Height = 34 };
+            var settings = new Button { Text = "Настройки звука", Width = 150, Height = 34 };
             Theme.StyleButton(settings, Theme.ButtonSecondary);
-            settings.Click += (s, e) => OpenSettings("Уведомления о поклёвке");
+            settings.Click += (s, e) => OpenAlertsOnlySoundSettings();
 
             var tray = new Button { Text = "Свернуть в трей", Width = 125, Height = 34 };
             Theme.StyleButton(tray, Theme.ButtonNeutral);
