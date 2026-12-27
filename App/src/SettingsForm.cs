@@ -215,22 +215,24 @@ namespace FisherLogger
             RowTo(t, "", arr);
             p.Controls.Add(t);
             p.Controls.Add(NGold);
-            p.Controls.Add(H("Звук"));
+            p.Controls.Add(H("Звук и громкость"));
             p.Controls.Add(NSound);
+            p.Controls.Add(Muted("Ниже можно назначить РАЗНЫЙ сигнал каждому классу. Ползунок меняет общую громкость всех сигналов. После выбора нажмите «Сохранить»."));
             var s2 = Table();
             NVolumeText.Text = NVolume.Value.ToString() + "%";
             NVolume.ValueChanged += (s, e) => NVolumeText.Text = NVolume.Value.ToString() + "%";
             var volumeRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.LeftToRight };
             volumeRow.Controls.Add(NVolume); volumeRow.Controls.Add(NVolumeText);
-            RowTo(s2, "Громкость", volumeRow);
+            RowTo(s2, "Общая громкость (0–100%)", volumeRow);
             RowTo(s2, "Звук не длиннее, с", NMaxSound);
             for (int i = 0; i < 4; i++)
             {
                 int cls = i;
                 var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-                var play = new Button { Text = "▶", Width = 36, Height = 28, Margin = new Padding(6, 0, 0, 0) }; Theme.StyleButton(play, Theme.ButtonNeutral);
+                NSounds[i].Width = 220;
+                var play = new Button { Text = "▶ Проверить", Width = 82, Height = 28, Margin = new Padding(5, 0, 0, 0) }; Theme.StyleButton(play, Theme.ButtonNeutral);
                 play.Click += (s, e) => MciAudio.Play(SoundBank.Resolve(cls, SoundValue(NSounds[cls])), NVolume.Value, (int)NMaxSound.Value * 1000);
-                var load = new Button { Text = "Загрузить…", Width = 104, Height = 28, Margin = new Padding(6, 0, 0, 0) }; Theme.StyleButton(load, Theme.ButtonNeutral);
+                var load = new Button { Text = "Выбрать файл…", Width = 112, Height = 28, Margin = new Padding(5, 0, 0, 0) }; Theme.StyleButton(load, Theme.ButtonNeutral);
                 load.Click += (s, e) =>
                 {
                     using var dlg = new OpenFileDialog { Title = "Звук для класса «" + SoundBank.ClassNames[cls] + "»", Filter = "Звуки (*.wav;*.mp3;*.wma;*.m4a)|*.wav;*.mp3;*.wma;*.m4a" };
@@ -247,7 +249,7 @@ namespace FisherLogger
                 RowTo(s2, "Класс «" + SoundBank.ClassNames[i] + "»", row);
             }
             p.Controls.Add(s2);
-            p.Controls.Add(Muted("Звуки хранятся в папке " + SoundBank.Dir + ". «По умолчанию»: для обычного, хорошего и крупного — короткий «буль-дзинь», для трофея — ваш бобёр (если его нет — фанфары)."));
+            p.Controls.Add(Muted("«По умолчанию» теперь означает четыре разных сигнала: отдельный для обычной, нормальной, крупной рыбы и трофея. Можно выбрать любой импортированный WAV/MP3/WMA/M4A отдельно для каждой строки. Файлы хранятся в " + SoundBank.Dir + "."));
             var prev = new Button { Text = "Показать пример", Width = 200, Height = 34, Margin = new Padding(0, 8, 0, 0) }; Theme.StyleButton(prev, Theme.ButtonPrimary);
             prev.Click += (s, e) => { CollectNotify(); BiteToastManager.Preview(_work.Notify); };
             p.Controls.Add(prev);
