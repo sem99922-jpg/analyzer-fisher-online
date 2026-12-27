@@ -33,13 +33,17 @@ Get-ChildItem $Data -File -Filter *.json | Copy-Item -Destination "$pub\data"
 if (Test-Path "$Data\assets") {
   if ($AlertsOnly) {
     # Keep fish/item artwork, but omit map backgrounds and the map registry.
-    & robocopy "$Data\assets" "$pub\data\assets" /E /XD "$Data\assets\maps" /NFL /NDL /NJH /NJS | Out-Null
+    & robocopy "$Data\assets" "$pub\data\assets" /E /XD maps bathymetry /NFL /NDL /NJH /NJS | Out-Null
   } else {
     & robocopy "$Data\assets" "$pub\data\assets" /E /NFL /NDL /NJH /NJS | Out-Null
   }
   $copyExitCode = $LASTEXITCODE
   if ($copyExitCode -ge 8) { throw "asset copy failed: robocopy exit code $copyExitCode" }
   $global:LASTEXITCODE = 0
+  if ($AlertsOnly) {
+    Remove-Item "$pub\data\assets\maps" -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item "$pub\data\assets\bathymetry" -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }
 
 @"
