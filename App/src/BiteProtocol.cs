@@ -38,7 +38,13 @@ namespace FisherLogger
             if (d == null || d.Length < 11 || d[4] != 1) return null;
             int slen = BitConverter.ToUInt16(d, 9);
             int q = 11 + slen;
-            if (d.Length != q + 40) return null;
+
+            // Windex occupies q+28..q+31. It is the only field required for the
+            // visual fish class. HookUid (q+32..q+39) is optional in newer/variant
+            // server payloads, and some payloads may carry additional trailing data.
+            // Requiring exactly q+40 silently discarded a valid Windex and caused
+            // every notification to show "Класс не определён".
+            if (q < 11 || q > d.Length - 32) return null;
             string kt;
             try { kt = new UTF8Encoding(false, true).GetString(d, 11, slen); }
             catch (DecoderFallbackException) { return null; }
@@ -55,7 +61,7 @@ namespace FisherLogger
                 FishId = BitConverter.ToInt32(d, q + 20),
                 Wkf = BitConverter.ToSingle(d, q + 24),
                 Windex = BitConverter.ToInt32(d, q + 28),
-                HookUid = BitConverter.ToInt64(d, q + 32)
+                HookUid = d.Length >= q + 40 ? BitConverter.ToInt64(d, q + 32) : 0
             };
             if (m.Weight <= 0 || m.FishId <= 0 || m.Windex < 0 || m.Windex > 3 || float.IsNaN(m.Wkf)) return null;
             return m;
