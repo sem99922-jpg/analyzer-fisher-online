@@ -169,7 +169,11 @@ namespace FisherLogger
                 }
 
             // Отдельная папка сессии, чтобы облегчённая версия не конфликтовала с полной в SingleInstance.
-            if (AlertsOnly) AppPaths.BaseDirectory = Path.Combine(AppInfo.UserDir, "alerts-only");
+            if (AlertsOnly)
+            {
+                AppPaths.BaseDirectory = Path.Combine(AppInfo.UserDir, "alerts-only");
+                AppSettings.FilePathOverride = Path.Combine(AppPaths.BaseDirectory, "app_settings.json");
+            }
 
             if (dataDir != null)
             {
