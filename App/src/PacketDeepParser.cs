@@ -558,7 +558,14 @@ namespace FisherLogger
                 // with the species/weight read above (those two values are not changed by this step).
                 var meta = BiteMetadata.Parse(data);
                 if (meta != null && (meta.FishId != fishId || meta.Weight != weight || meta.Rod != rod)) meta = null;
-                if (meta == null) Report("[BITE] s2c 1120 flag=1: хвост пакета не разобран (длина " + data.Length + ") — метаданные не сохранены");
+                if (meta == null)
+                {
+                    int required = 11 + slen + 32;
+                    int tailStart = Math.Min(data.Length, Math.Max(0, 11 + slen));
+                    string tail = Convert.ToHexString(data, tailStart, Math.Min(16, data.Length - tailStart));
+                    Report("[BITE] FB s2c 1120 flag=1: класс не разобран; len=" + data.Length +
+                           " slen=" + slen + " minLen=" + required + " tail=" + tail);
+                }
 
                 return new DeepCatchData
                 {
