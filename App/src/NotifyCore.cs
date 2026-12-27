@@ -120,7 +120,12 @@ namespace FisherLogger
     // ------------------------------------------------------------------ звуки
     public static class SoundBank
     {
-        public const string DefaultBite = "Поклёвка (стандарт).wav", DefaultTrophy = "Трофей — фанфары.wav", MemeTrophy = "Трофей — бобёр (мем).wav";
+        public const string DefaultBite = "Поклёвка (стандарт).wav";
+        public const string DefaultOrdinary = "Клёв — обычная.wav";
+        public const string DefaultNormal = "Клёв — нормальная.wav";
+        public const string DefaultLarge = "Клёв — крупная.wav";
+        public const string DefaultTrophy = "Трофей — фанфары.wav";
+        public const string MemeTrophy = "Трофей — бобёр (мем).wav";
         public static readonly string[] Extensions = { ".wav", ".mp3", ".wma", ".m4a" };
         public static string? DirOverride;
         public static string Dir => DirOverride ?? Path.Combine(AppPaths.BaseDirectory, "sounds");
@@ -131,9 +136,16 @@ namespace FisherLogger
             try
             {
                 Directory.CreateDirectory(Dir);
-                string a = Path.Combine(Dir, DefaultBite), b = Path.Combine(Dir, DefaultTrophy);
-                if (!File.Exists(a)) File.WriteAllBytes(a, SynthBite());
-                if (!File.Exists(b)) File.WriteAllBytes(b, SynthFanfare());
+                string[] names = { DefaultOrdinary, DefaultNormal, DefaultLarge, DefaultTrophy };
+                for (int cls = 0; cls < names.Length; cls++)
+                {
+                    string path = Path.Combine(Dir, names[cls]);
+                    if (!File.Exists(path))
+                        File.WriteAllBytes(path, cls == 3 ? SynthFanfare() : SynthGrade(cls));
+                }
+                // Старый общий сигнал оставляем для совместимости со старыми профилями.
+                string legacy = Path.Combine(Dir, DefaultBite);
+                if (!File.Exists(legacy)) File.WriteAllBytes(legacy, SynthBite());
             }
             catch { }
         }
@@ -156,10 +168,22 @@ namespace FisherLogger
                 var meme = Path.Combine(Dir, MemeTrophy);
                 return File.Exists(meme) ? meme : Path.Combine(Dir, DefaultTrophy);
             }
-            return Path.Combine(Dir, DefaultBite);
+            string gradeDefault = cls switch
+            {
+                0 => DefaultOrdinary,
+                1 => DefaultNormal,
+                _ => DefaultLarge
+            };
+            return Path.Combine(Dir, gradeDefault);
         }
 
-        public static string DefaultName(int cls) => cls == 3 ? (File.Exists(Path.Combine(Dir, MemeTrophy)) ? MemeTrophy : DefaultTrophy) : DefaultBite;
+        public static string DefaultName(int cls) => cls switch
+        {
+            0 => DefaultOrdinary,
+            1 => DefaultNormal,
+            2 => DefaultLarge,
+            _ => File.Exists(Path.Combine(Dir, MemeTrophy)) ? MemeTrophy : DefaultTrophy
+        };
 
         /// <summary>Скопировать файл пользователя в папку звуков; вернуть имя.</summary>
         public static string Import(string path)
@@ -206,6 +230,30 @@ namespace FisherLogger
             Tone(b, 0.00, 0.12, 620, 260, 0.9, 28, new[] { 1.0, 0.2 });          // «буль» — капля
             Tone(b, 0.10, 0.50, 1318.5, 1318.5, 0.55, 7.5);                       // E6
             Tone(b, 0.19, 0.42, 1760, 1760, 0.45, 8.5);                            // A6
+            return Wav(b);
+        }
+
+        // Четыре самостоятельных коротких сигнала по категориям. Каждый WAV
+        // создаётся локально и не требует внешних аудиофайлов.
+        public static byte[] SynthGrade(int cls)
+        {
+            cls = Math.Clamp(cls, 0, 2);
+            var b = new float[(int)(0.72 * Rate)];
+            if (cls == 0) // обычная: один короткий низкий сигнал
+            {
+                Tone(b, 0.02, 0.28, 660, 540, 0.72, 5.5, new[] { 1.0, 0.22 });
+            }
+            else if (cls == 1) // нормальная: два средних тона
+            {
+                Tone(b, 0.02, 0.22, 880, 880, 0.62, 5.0);
+                Tone(b, 0.25, 0.30, 1174.66, 1174.66, 0.62, 4.5);
+            }
+            else // крупная: три более высоких восходящих тона
+            {
+                Tone(b, 0.01, 0.18, 1046.5, 1046.5, 0.58, 4.2);
+                Tone(b, 0.19, 0.18, 1318.5, 1318.5, 0.62, 4.0);
+                Tone(b, 0.38, 0.28, 1568, 1760, 0.68, 3.8);
+            }
             return Wav(b);
         }
 
