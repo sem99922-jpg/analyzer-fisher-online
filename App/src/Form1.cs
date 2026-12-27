@@ -4291,7 +4291,9 @@ namespace FisherLogger
         private void OpenSettings(string? section)
         {
             // ui01_review3 #18: one settings window — the one inside the new window (the old dialog would overwrite its changes)
-            if (_nuShell != null && !_nuShell.IsDisposed) { ShowNuShell(); if (_nuShell.Mode != "settings") _nuShell.Press("settings"); return; }
+            // В облегчённой сборке всегда открываем отдельное окно с настройками звука и медальонов.
+            // Не перенаправляем пользователя в NuShell: там может быть скрытая/неполная страница настроек.
+            if (!AlertsOnly && _nuShell != null && !_nuShell.IsDisposed) { ShowNuShell(); if (_nuShell.Mode != "settings") _nuShell.Press("settings"); return; }
             try
             {
                 if (_settingsForm != null && !_settingsForm.IsDisposed) { _settingsForm.Activate(); return; }
