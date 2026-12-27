@@ -1,9 +1,11 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -281,14 +283,42 @@ namespace FisherLogger
         private static string DeviceType(string path)
             => string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase) ? "waveaudio" : "mpegvideo";
 
+        // Some Windows waveaudio drivers ignore MCI's per-device volume command.
+        // For ordinary PCM WAV files, attenuate the samples themselves so 1% really is 1%.
+        private static string PreparePlayback(string path, int volume, out int mciVolume)
+        {
+            mciVolume = Math.Clamp(volume, 0, 100) * 10;
+            if (!string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase) || volume >= 100)
+                return path;
+            try
+            {
+                string? scaled = WaveVolumeScaler.CreateScaledCopy(path, volume);
+                if (!string.IsNullOrEmpty(scaled))
+                {
+                    mciVolume = 1000;
+                    return scaled;
+                }
+            }
+            catch (Exception ex) { Log?.Invoke("[SOUND] WAV-регулировка не удалась, использую MCI: " + ex.Message); }
+            return path;
+        }
+
+        private static void SetDeviceVolume(string alias, int volume)
+        {
+            int rc = mciSendString("setaudio " + alias + " volume to " + volume, null, 0, IntPtr.Zero);
+            if (rc != 0)
+                Log?.Invoke("[SOUND] MCI не применил громкость (код " + rc + "); для PCM WAV уровень уже изменён в аудиоданных.");
+        }
+
         public static bool Play(string? path, int volume, int maxMs)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || volume <= 0) return false;
-            string alias = "fl_snd" + (++_n);
-            int r = mciSendString("open \"" + path + "\" type " + DeviceType(path) + " alias " + alias, null, 0, IntPtr.Zero);
-            if (r != 0) { LastError = "open " + r; Log?.Invoke("[SOUND] не удалось открыть " + Path.GetFileName(path) + " (MCI " + r + ")"); return false; }
+            string playbackPath = PreparePlayback(path, volume, out int mciVolume);
+            string alias = "fl_snd" + Interlocked.Increment(ref _n);
+            int r = mciSendString("open \"" + playbackPath + "\" type " + DeviceType(playbackPath) + " alias " + alias, null, 0, IntPtr.Zero);
+            if (r != 0) { LastError = "open " + r; Log?.Invoke("[SOUND] не удалось открыть " + Path.GetFileName(playbackPath) + " (MCI " + r + ")"); return false; }
             mciSendString("set " + alias + " time format milliseconds", null, 0, IntPtr.Zero);
-            mciSendString("setaudio " + alias + " volume to " + Math.Clamp(volume, 0, 100) * 10, null, 0, IntPtr.Zero);
+            SetDeviceVolume(alias, mciVolume);
             var sb = new StringBuilder(32); mciSendString("status " + alias + " length", sb, sb.Capacity, IntPtr.Zero);
             int len = int.TryParse(sb.ToString(), out var l) && l > 0 ? l : maxMs;
             int stopAt = Math.Min(len, maxMs);
@@ -305,22 +335,23 @@ namespace FisherLogger
         public static Task PlayAsync(string? path, int volume, int maxMs)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || volume <= 0) return Task.CompletedTask;
+            string playbackPath = PreparePlayback(path, volume, out int mciVolume);
             string alias = "fl_snd" + Interlocked.Increment(ref _n);
             return Task.Run(async () =>
             {
                 bool opened = false;
                 try
                 {
-            int r = mciSendString("open \"" + path + "\" type " + DeviceType(path) + " alias " + alias, null, 0, IntPtr.Zero);
+                    int r = mciSendString("open \"" + playbackPath + "\" type " + DeviceType(playbackPath) + " alias " + alias, null, 0, IntPtr.Zero);
                     if (r != 0)
                     {
                         LastError = "open " + r;
-                        Log?.Invoke("[SOUND] не удалось открыть " + Path.GetFileName(path) + " (MCI " + r + ")");
+                        Log?.Invoke("[SOUND] не удалось открыть " + Path.GetFileName(playbackPath) + " (MCI " + r + ")");
                         return;
                     }
                     opened = true;
                     mciSendString("set " + alias + " time format milliseconds", null, 0, IntPtr.Zero);
-                    mciSendString("setaudio " + alias + " volume to " + Math.Clamp(volume, 0, 100) * 10, null, 0, IntPtr.Zero);
+                    SetDeviceVolume(alias, mciVolume);
                     var sb = new StringBuilder(32);
                     mciSendString("status " + alias + " length", sb, sb.Capacity, IntPtr.Zero);
                     int len = int.TryParse(sb.ToString(), out var l) && l > 0 ? l : maxMs;
@@ -356,6 +387,101 @@ namespace FisherLogger
             var sb = new StringBuilder(32); mciSendString("status " + alias + " length", sb, sb.Capacity, IntPtr.Zero);
             mciSendString("close " + alias, null, 0, IntPtr.Zero);
             return int.TryParse(sb.ToString(), out var l) ? l : 0;
+        }
+    }
+
+    /// <summary>Программное снижение громкости PCM WAV без изменения оригинального файла.</summary>
+    internal static class WaveVolumeScaler
+    {
+        private static readonly string CacheDir = Path.Combine(Path.GetTempPath(), "FisherLogger", "SoundCache");
+
+        public static string? CreateScaledCopy(string sourcePath, int volume)
+        {
+            volume = Math.Clamp(volume, 0, 100);
+            if (volume >= 100) return sourcePath;
+            byte[] data = File.ReadAllBytes(sourcePath);
+            if (data.Length < 44 || Encoding.ASCII.GetString(data, 0, 4) != "RIFF" ||
+                Encoding.ASCII.GetString(data, 8, 4) != "WAVE") return null;
+
+            int formatTag = 0, bits = 0, channels = 0;
+            var chunks = new List<(int Offset, int Length)>();
+            int pos = 12;
+            while (pos + 8 <= data.Length)
+            {
+                string id = Encoding.ASCII.GetString(data, pos, 4);
+                int length = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(pos + 4, 4));
+                if (length < 0 || (long)pos + 8 + length > data.Length) return null;
+                int body = pos + 8;
+                if (id == "fmt " && length >= 16)
+                {
+                    formatTag = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(body, 2));
+                    channels = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(body + 2, 2));
+                    bits = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(body + 14, 2));
+                    if (formatTag == 0xfffe && length >= 40)
+                        formatTag = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(body + 24, 2));
+                }
+                else if (id == "data") chunks.Add((body, length));
+                pos = body + length + (length & 1);
+            }
+
+            if ((formatTag != 1 && formatTag != 3) || channels <= 0 ||
+                (bits != 8 && bits != 16 && bits != 24 && bits != 32 && !(formatTag == 3 && bits == 64)) ||
+                chunks.Count == 0) return null;
+
+            double gain = volume / 100.0;
+            foreach (var chunk in chunks)
+            {
+                int bytesPerSample = bits / 8;
+                if (chunk.Length % bytesPerSample != 0) return null;
+                int end = chunk.Offset + chunk.Length;
+                for (int p = chunk.Offset; p < end; p += bytesPerSample)
+                {
+                    if (formatTag == 3 && bits == 32)
+                    {
+                        float sample = BitConverter.ToSingle(data, p);
+                        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(p, 4),
+                            BitConverter.SingleToInt32Bits(float.IsFinite(sample) ? (float)(sample * gain) : 0f));
+                    }
+                    else if (formatTag == 3 && bits == 64)
+                    {
+                        double sample = BitConverter.ToDouble(data, p);
+                        BinaryPrimitives.WriteInt64LittleEndian(data.AsSpan(p, 8),
+                            BitConverter.DoubleToInt64Bits(double.IsFinite(sample) ? sample * gain : 0d));
+                    }
+                    else if (bits == 8)
+                    {
+                        int sample = data[p] - 128;
+                        data[p] = (byte)Math.Clamp(128 + (int)Math.Round(sample * gain), 0, 255);
+                    }
+                    else if (bits == 16)
+                    {
+                        short sample = BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(p, 2));
+                        short scaled = (short)Math.Clamp((int)Math.Round(sample * gain), short.MinValue, short.MaxValue);
+                        BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(p, 2), scaled);
+                    }
+                    else if (bits == 24)
+                    {
+                        int sample = data[p] | (data[p + 1] << 8) | (data[p + 2] << 16);
+                        if ((sample & 0x800000) != 0) sample |= unchecked((int)0xff000000);
+                        int scaled = (int)Math.Clamp(Math.Round(sample * gain), -8388608, 8388607);
+                        data[p] = (byte)scaled; data[p + 1] = (byte)(scaled >> 8); data[p + 2] = (byte)(scaled >> 16);
+                    }
+                    else if (bits == 32)
+                    {
+                        int sample = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(p, 4));
+                        long scaled = (long)Math.Round(sample * gain);
+                        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(p, 4),
+                            (int)Math.Clamp(scaled, int.MinValue, int.MaxValue));
+                    }
+                }
+            }
+
+            Directory.CreateDirectory(CacheDir);
+            string stamp = Path.GetFullPath(sourcePath) + "|" + volume + "|" + File.GetLastWriteTimeUtc(sourcePath).Ticks + "|" + data.Length;
+            string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stamp)));
+            string output = Path.Combine(CacheDir, key + ".wav");
+            if (!File.Exists(output)) File.WriteAllBytes(output, data);
+            return output;
         }
     }
 
