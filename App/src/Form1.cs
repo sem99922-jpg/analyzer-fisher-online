@@ -4721,7 +4721,7 @@ namespace FisherLogger
                 _tray.Exit = ExitApp;               // FEAT-09: «Выход» в меню значка закрывает программу
                 if (!AlertsOnly) _tray.ToggleMap = ToggleGameMap;   // GAMEMAP-01: карта только в полной версии
                 _tray.Start(StartInTray);
-                NuStartup();                       // FEAT-11: новый интерфейс (бета)
+                if (!AlertsOnly) NuStartup();       // полный интерфейс только в полной версии
             }
             catch (Exception ex) { Log("[TRAY] не запущен: " + ex.Message); }
         }
