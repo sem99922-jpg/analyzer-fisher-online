@@ -558,7 +558,7 @@ namespace FisherLogger
                 // with the species/weight read above (those two values are not changed by this step).
                 var meta = BiteMetadata.Parse(data);
                 if (meta != null && (meta.FishId != fishId || meta.Weight != weight || meta.Rod != rod)) meta = null;
-                if (meta == null) Report("[BITE] s2c 1120 flag=1: хвост пакета не разобран (длина " + data.Length + ") — метаданные не сохранены");
+                if (meta == null) Report("[BITE] s2c 1120 flag=1: метаданные класса не разобраны (длина=" + data.Length + ", slen=" + slen + ", ожидаемый минимум=" + (11 + slen + 32) + ", tail=" + Convert.ToHexString(data.Skip(Math.Max(0, data.Length - 24)).ToArray()) + ")");
 
                 return new DeepCatchData
                 {
@@ -1207,7 +1207,7 @@ namespace FisherLogger
                     if (meta != null && (meta.FishId != fishId || meta.Weight != weight || meta.Rod != rod))
                         meta = null;
                     if (meta == null)
-                        Report("[BITE] VSFT s2c 1120 flag=1: метаданные класса не разобраны (длина " + data.Length + ")");
+                        Report("[BITE] VSFT s2c 1120 flag=1: метаданные класса не разобраны (длина=" + data.Length + ", slen=" + (data.Length >= 11 ? BitConverter.ToUInt16(data, 9) : -1) + ", tail=" + Convert.ToHexString(data.Skip(Math.Max(0, data.Length - 24)).ToArray()) + ")");
 
                     var ev = new DeepCatchData
                     {
