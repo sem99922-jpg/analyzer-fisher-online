@@ -38,7 +38,7 @@ namespace FisherLogger
             if (d == null || d.Length < 11 || d[4] != 1) return null;
             int slen = BitConverter.ToUInt16(d, 9);
             int q = 11 + slen;
-            // Некоторые версии клиента добавляют хвостовые поля после HookUid. Для класса достаточно подтверждённого блока q..q+39.
+            // Некоторые версии клиента добавляют хвостовые поля после HookUid. Для класса достаточно байтов до q+31; HookUid может отсутствовать.
             if (q < 11 || q > d.Length || d.Length - q < 32) return null;
             string kt;
             try { kt = new UTF8Encoding(false, true).GetString(d, 11, slen); }
