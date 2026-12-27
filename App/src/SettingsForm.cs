@@ -54,13 +54,21 @@ namespace FisherLogger
             BackColor = Theme.Background; ForeColor = Theme.Text; Font = Theme.Ui;
             if (Theme.AppIcon != null) Icon = Theme.AppIcon;
 
-            _pages["Советник и аналитика"] = AnalyticsPage();
-            _pages["Уведомления о поклёвке"] = NotifyPage();   // NOTIFY-02
-            _pages["Окно программы и трей"] = WindowPage();     // NOTIFY-02
-            _pages["ИИ-агент"] = AgentPage();
-            _pages["Окно в игре"] = ExternalPage("Окно в игре: радар и советы", "Горячая клавиша, прозрачность, положение, режим карты, радиус.", overlaySummary, openOverlay, "Открыть настройки окна…");
-            _pages["Телефон (Android)"] = ExternalPage("Android-компаньон", "Сервис только для чтения в домашней сети: включение, порт, сопряжение и отзыв устройств.", phoneSummary, openPhone, "Открыть настройки телефона…");
-            _pages["Файлы и папки"] = PathsPage();
+            if (Form1.AlertsOnly)
+            {
+                // В отдельной облегчённой сборке оставлены только параметры звука и медальонов.
+                _pages["Уведомления о поклёвке"] = NotifyPage();
+            }
+            else
+            {
+                _pages["Советник и аналитика"] = AnalyticsPage();
+                _pages["Уведомления о поклёвке"] = NotifyPage();   // NOTIFY-02
+                _pages["Окно программы и трей"] = WindowPage();     // NOTIFY-02
+                _pages["ИИ-агент"] = AgentPage();
+                _pages["Окно в игре"] = ExternalPage("Окно в игре: радар и советы", "Горячая клавиша, прозрачность, положение, режим карты, радиус.", overlaySummary, openOverlay, "Открыть настройки окна…");
+                _pages["Телефон (Android)"] = ExternalPage("Android-компаньон", "Сервис только для чтения в домашней сети: включение, порт, сопряжение и отзыв устройств.", phoneSummary, openPhone, "Открыть настройки телефона…");
+                _pages["Файлы и папки"] = PathsPage();
+            }
 
             Sections.BackColor = Theme.Surface; Sections.ForeColor = Theme.Text;
             Sections.Items.AddRange(_pages.Keys.ToArray<object>());
