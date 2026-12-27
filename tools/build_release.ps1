@@ -65,6 +65,27 @@ if (Test-Path "$Data\assets") {
 Программа неофициальная. Антивирус может предупреждать о программе, читающей сетевой трафик.
 "@ | Set-Content "$pub\README.txt" -Encoding UTF8
 
+if ($AlertsOnly) {
+@"
+Анализатор Fisher Online $Version — облегчённая версия «Оповещения»
+
+Назначение
+Только звуковые и цветные визуальные оповещения о поклёвке. В этой версии нет карт, радаров,
+советника, аналитических панелей и статистики на экране. Оставлены распознавание игровых событий,
+четыре класса рыбы и уведомления.
+
+Установка
+1. Установите бесплатный драйвер Npcap: https://npcap.com/#download (настройки по умолчанию).
+2. Распакуйте архив и запустите FisherLogger95.exe.
+3. Для настройки звука и вида медальонов нажмите «Звук и уведомления». Программа может работать в трее.
+
+Программа пассивно читает сетевой трафик игры на этом ПК: не является прокси, не отправляет команды
+в игру и не управляет обменом игры с сервером. Для работы захвата требуется Npcap.
+Настройки и служебные данные хранятся в %LOCALAPPDATA%\FisherLogger.
+Требуется .NET 9 Desktop Runtime x64.
+"@ | Set-Content "$pub\README.txt" -Encoding UTF8
+}
+
 # nothing private may get into the package
 $bad = Get-ChildItem $pub -Recurse -File | Where-Object { $_.Name -match '\.(db|db-wal|db-shm|pcap|pcapng|log)$|settings\.json$|install\.json$|server\.json$|token|secret|\.env$' }
 if ($bad) { throw "private-looking files in package: $(($bad | ForEach-Object Name) -join ', ')" }
