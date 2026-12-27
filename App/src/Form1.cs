@@ -619,7 +619,7 @@ namespace FisherLogger
 
                 pollTimer = new System.Windows.Forms.Timer();
                 pollTimer.Interval = 500;
-                pollTimer.Tick += (s, e) => { ProcessPending(); SweepQuietCasts(); AdvisorLearnTick(); };
+                pollTimer.Tick += (s, e) => { ProcessPending(); if (!AlertsOnly) { SweepQuietCasts(); AdvisorLearnTick(); } };
                 pollTimer.Start();
 
                 // UI-обновления не чаще раза в секунду: очередь/статус
@@ -628,7 +628,7 @@ namespace FisherLogger
                 uiRefreshTimer.Interval = 1000;
                 uiRefreshTimer.Tick += (s, e) =>
                 {
-                    if (!uiRefreshPending) return;
+                    if (AlertsOnly || !uiRefreshPending) return;
                     uiRefreshPending = false;
                     UpdatePendingListNow();
                     UpdateStatusNow();
