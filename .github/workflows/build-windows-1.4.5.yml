@@ -65,8 +65,8 @@ jobs:
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.6-test6
-          name: Analyzer Fisher Online 1.4.6 — тестовая сборка 6
+          tag_name: v1.4.6-test7
+          name: Analyzer Fisher Online 1.4.6 — тестовая сборка 7
           target_commitish: repair/from-upstream-1.4.5
           prerelease: true
           make_latest: false
