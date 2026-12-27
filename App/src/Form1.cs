@@ -593,59 +593,54 @@ namespace FisherLogger
                     TaskCreationOptions.LongRunning,
                     TaskScheduler.Default);
 
-                // Unity пишет Player.log в LocalLow, а не в Local.
-                string localLowLog = System.IO.Path.Combine(
-                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile),
-                    "AppData", "LocalLow", "R-Age", "theFisher", "Player.log");
-                string localLog = System.IO.Path.Combine(
-                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
-                    "R-Age", "theFisher", "Player.log");
-                string playerLogPath = System.IO.File.Exists(localLowLog) ? localLowLog : localLog;
-
-                if (!AlertsOnly) fishLogMonitor = new FishLogMonitor(playerLogPath);
-                if (fishLogMonitor != null)
-                fishLogMonitor.FishDetected += OnFishDetected;
-                fishLogMonitor.OtherPlayerCatchDetected += OnOtherPlayerCatch;
-                fishLogMonitor.BaseLoaded += OnBaseLoaded;
-                fishLogMonitor.SpawnPointDetected += OnSpawnPointDetected;
-                fishLogMonitor.ItemUsed += OnItemUsed;
-                fishLogMonitor.EquipmentDetected += OnLogEquipment;
-                fishLogMonitor.DropCourDetected += OnLogDropCour; // NEXT-ANALYTICS-04 (diagnostic only)
-                fishLogMonitor.ChumDetected += OnChumDetected;
-                fishLogMonitor.LocalCatchDetected += OnLocalCatchDetected;      // NEXT-107 (weight + model of the same block)
-                fishLogMonitor.LocalCatchSpeciesLate += OnLocalCatchSpeciesLate; // NEXT-107
-                fishLogMonitor.GearAssetLoaded += OnGearAssetLoaded;
-                fishLogMonitor.Start();
-                Log("Мониторинг Player.log запущен: " + playerLogPath);
-                Log("Готов к работе. Парсинг чата myfish активен.");
-
-                if (!AlertsOnly) pollTimer = new System.Windows.Forms.Timer();
-                if (pollTimer != null)
-                pollTimer.Interval = 500;
-                pollTimer.Tick += (s, e) => { ProcessPending(); if (!AlertsOnly) { SweepQuietCasts(); AdvisorLearnTick(); } };
-                pollTimer.Start();
-
-                // UI-обновления не чаще раза в секунду: очередь/статус
-                // не должны перерисовываться на каждый пакет.
-                if (!AlertsOnly) uiRefreshTimer = new System.Windows.Forms.Timer();
-                if (uiRefreshTimer != null)
-                uiRefreshTimer.Interval = 1000;
-                uiRefreshTimer.Tick += (s, e) =>
+                if (!AlertsOnly)
                 {
-                    if (AlertsOnly || !uiRefreshPending) return;
-                    uiRefreshPending = false;
-                    UpdatePendingListNow();
-                    UpdateStatusNow();
-                };
-                uiRefreshTimer.Start();
+                    // Полная версия использует Player.log и таймеры истории. В режиме оповещений они не нужны.
+                    string localLowLog = System.IO.Path.Combine(
+                        System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile),
+                        "AppData", "LocalLow", "R-Age", "theFisher", "Player.log");
+                    string localLog = System.IO.Path.Combine(
+                        System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                        "R-Age", "theFisher", "Player.log");
+                    string playerLogPath = System.IO.File.Exists(localLowLog) ? localLowLog : localLog;
 
-                // Если CATCH_SUMMARY не пришёл за 90 секунд — фиксируем
-                // наживку как «(не определена)», чтобы «...» не висело вечно.
-                if (!AlertsOnly) baitTimeoutTimer = new System.Windows.Forms.Timer();
-                if (baitTimeoutTimer != null)
-                baitTimeoutTimer.Interval = 5000;
-                baitTimeoutTimer.Tick += (s, e) => ProcessBaitTimeouts();
-                baitTimeoutTimer.Start();
+                    fishLogMonitor = new FishLogMonitor(playerLogPath);
+                    fishLogMonitor.FishDetected += OnFishDetected;
+                    fishLogMonitor.OtherPlayerCatchDetected += OnOtherPlayerCatch;
+                    fishLogMonitor.BaseLoaded += OnBaseLoaded;
+                    fishLogMonitor.SpawnPointDetected += OnSpawnPointDetected;
+                    fishLogMonitor.ItemUsed += OnItemUsed;
+                    fishLogMonitor.EquipmentDetected += OnLogEquipment;
+                    fishLogMonitor.DropCourDetected += OnLogDropCour;
+                    fishLogMonitor.ChumDetected += OnChumDetected;
+                    fishLogMonitor.LocalCatchDetected += OnLocalCatchDetected;
+                    fishLogMonitor.LocalCatchSpeciesLate += OnLocalCatchSpeciesLate;
+                    fishLogMonitor.GearAssetLoaded += OnGearAssetLoaded;
+                    fishLogMonitor.Start();
+                    Log("Мониторинг Player.log запущен: " + playerLogPath);
+
+                    pollTimer = new System.Windows.Forms.Timer { Interval = 500 };
+                    pollTimer.Tick += (s, e) => { ProcessPending(); SweepQuietCasts(); AdvisorLearnTick(); };
+                    pollTimer.Start();
+
+                    uiRefreshTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+                    uiRefreshTimer.Tick += (s, e) =>
+                    {
+                        if (!uiRefreshPending) return;
+                        uiRefreshPending = false;
+                        UpdatePendingListNow();
+                        UpdateStatusNow();
+                    };
+                    uiRefreshTimer.Start();
+
+                    baitTimeoutTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+                    baitTimeoutTimer.Tick += (s, e) => ProcessBaitTimeouts();
+                    baitTimeoutTimer.Start();
+                }
+                else
+                {
+                    Log("Режим оповещений: запись уловов, Player.log и аналитические таймеры отключены.");
+                }
 
                 // MULTI-BUILD: раз в 30 с смотрим, какая сборка игры запущена (Steam / VK Play) и её сервер.
                 // Пишем в лог только при изменении — чтобы было видно, что игра распознана.
