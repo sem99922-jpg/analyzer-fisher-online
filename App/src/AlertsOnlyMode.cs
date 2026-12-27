@@ -64,7 +64,7 @@ namespace FisherLogger
 
             var settings = new Button { Text = "Звук и уведомления", Width = 165, Height = 34 };
             Theme.StyleButton(settings, Theme.ButtonSecondary);
-            settings.Click += (s, e) => OpenSettings(null);
+            settings.Click += (s, e) => OpenSettings("Уведомления о поклёвке");
 
             var tray = new Button { Text = "Свернуть в трей", Width = 125, Height = 34 };
             Theme.StyleButton(tray, Theme.ButtonNeutral);
@@ -94,7 +94,7 @@ namespace FisherLogger
                 _alertsOnlyState.Text = packets > 0
                     ? "Захват работает. Получено игровых пакетов: " + packets.ToString("N0")
                     : "Ожидаю трафик The Fisher Online. Запусти игру — оповещения включены.";
-                _alertsOnlyState.ForeColor = packets > 0 ? Theme.Success : Theme.Warning;
+                _alertsOnlyState.ForeColor = packets > 0 ? Theme.AccentGreen : Theme.Warning;
             };
             _alertsOnlyTimer.Start();
             FormClosed += (s, e) =>
