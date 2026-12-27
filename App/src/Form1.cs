@@ -1174,7 +1174,7 @@ namespace FisherLogger
                 }
             });
             sniffThread.IsBackground = true;
-            try { sniffThread.Priority = ThreadPriority.Highest; } catch { }   // AUDIT-04 (G2)
+            try { sniffThread.Priority = ThreadPriority.Normal; } catch { }   // Do not let packet capture pre-empt the game.
             sniffThread.Start();
         }
 
@@ -1184,7 +1184,7 @@ namespace FisherLogger
             {
                 // Keep parsing at normal OS priority even though the application itself
                 // yields CPU to the game. This avoids a growing packet backlog.
-                try { Thread.CurrentThread.Priority = ThreadPriority.AboveNormal; } catch { }
+                try { Thread.CurrentThread.Priority = ThreadPriority.Normal; } catch { }
                 CpuTopology.TryPinCurrentThread(Log);
                 while (!ct.IsCancellationRequested)
                 {
