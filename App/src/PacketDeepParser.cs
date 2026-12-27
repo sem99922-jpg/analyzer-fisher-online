@@ -1199,12 +1199,25 @@ namespace FisherLogger
                     int? fishId = null;
                     if (weight > 0 && weight <= 200_000 && slen >= 0 && 11 + slen + 20 + 4 <= data.Length)
                         fishId = BitConverter.ToInt32(data, 11 + slen + 20);
+
+                    // Keep the confirmed class metadata on the VSFT path too. Without this,
+                    // the immediate notification receives Windex=null and every medal uses
+                    // the same fallback ring colour and default sound.
+                    var meta = BiteMetadata.Parse(data);
+                    if (meta != null && (meta.FishId != fishId || meta.Weight != weight || meta.Rod != rod))
+                        meta = null;
+                    if (meta == null)
+                        Report("[BITE] VSFT s2c 1120 flag=1: метаданные класса не разобраны (длина " + data.Length + ")");
+
                     var ev = new DeepCatchData
                     {
                         Timestamp = timestamp, PacketLength = data.Length, MessageType = "EARLY_BITE_1120", IsClientPacket = false,
                         RodIndex = rod, Weight = weight > 0 && weight <= 200_000 ? (uint)weight : null,
                         FishLangId = fishId is > 0 and < 100_000 ? (uint)fishId.Value : null,
-                        RawText = "vsft bite rod=" + rod + " weight=" + weight
+                        Windex = meta != null ? (uint)meta.Windex : null,
+                        Bite = meta,
+                        RawText = "vsft bite rod=" + rod + " weight=" + weight +
+                                  (meta != null ? " windex=" + meta.Windex : "")
                     };
                     BiteInFullCatchDetected?.Invoke(ev);
                     list.Add(ev);
