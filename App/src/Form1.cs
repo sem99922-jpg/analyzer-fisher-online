@@ -3355,7 +3355,7 @@ namespace FisherLogger
                 }
                 int? rod = _biteRods.TryGetValue(catchData, out var rb) ? rb.Value : null;
                 if (catchTime.HasValue) Log("[NOTIFY] задержка от поклёвки " + (DateTime.Now - catchTime.Value).TotalSeconds.ToString("F2", CultureInfo.InvariantCulture) + " с");
-                Log("[NOTIFY] передача в BiteToastManager: звук=" + ns.SoundEnabled + ", громкость=" + ns.Volume + ", класс=" + (catchData.windex?.ToString() ?? "неизвестен"));
+                Log("[NOTIFY] передача в BiteToastManager: звук=" + ns.SoundEnabled + ", громкость=" + ns.Volume + ", класс=" + (catchData.windex?.ToString() ?? "неизвестен") + ", источник=" + (catchData.source ?? "нет"));
                 var toast = BiteToastManager.Show(catchData, rod, ns);
                 if (toast == null) Log("[NOTIFY] окно не создано (возможно, дубликат в пределах 3 секунд)");
             }
