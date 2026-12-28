@@ -287,20 +287,30 @@ namespace FisherLogger
         // For ordinary PCM WAV files, attenuate the samples themselves so 1% really is 1%.
         private static string PreparePlayback(string path, int volume, out int mciVolume)
         {
-            mciVolume = Math.Clamp(volume, 0, 100) * 10;
+            volume = Math.Clamp(volume, 0, 100);
+            mciVolume = volume * 10;
             if (!string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase) || volume >= 100)
                 return path;
+
+            // WAV нельзя незаметно возвращать к оригиналу: на части waveaudio-драйверов
+            // MCI setaudio игнорируется, и пользователь получает звук на полной громкости.
             try
             {
                 string? scaled = WaveVolumeScaler.CreateScaledCopy(path, volume);
-                if (!string.IsNullOrEmpty(scaled))
+                if (!string.IsNullOrEmpty(scaled) && File.Exists(scaled))
                 {
-                    mciVolume = 1000;
+                    mciVolume = 1000; // громкость уже записана непосредственно в PCM-сэмплы
+                    Log?.Invoke("[SOUND] WAV: применено " + volume + "%");
                     return scaled;
                 }
+                Log?.Invoke("[SOUND] WAV не удалось обработать для " + volume + "%; воспроизведение отменено, чтобы не включать исходник на полной громкости.");
+                return "";
             }
-            catch (Exception ex) { Log?.Invoke("[SOUND] WAV-регулировка не удалась, использую MCI: " + ex.Message); }
-            return path;
+            catch (Exception ex)
+            {
+                Log?.Invoke("[SOUND] WAV-регулировка не удалась; воспроизведение отменено: " + ex.Message);
+                return "";
+            }
         }
 
         private static void SetDeviceVolume(string alias, int volume)
@@ -314,6 +324,7 @@ namespace FisherLogger
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || volume <= 0) return false;
             string playbackPath = PreparePlayback(path, volume, out int mciVolume);
+            if (string.IsNullOrEmpty(playbackPath)) return false;
             string alias = "fl_snd" + Interlocked.Increment(ref _n);
             int r = mciSendString("open \"" + playbackPath + "\" type " + DeviceType(playbackPath) + " alias " + alias, null, 0, IntPtr.Zero);
             if (r != 0) { LastError = "open " + r; Log?.Invoke("[SOUND] не удалось открыть " + Path.GetFileName(playbackPath) + " (MCI " + r + ")"); return false; }
@@ -336,6 +347,7 @@ namespace FisherLogger
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || volume <= 0) return Task.CompletedTask;
             string playbackPath = PreparePlayback(path, volume, out int mciVolume);
+            if (string.IsNullOrEmpty(playbackPath)) return Task.CompletedTask;
             string alias = "fl_snd" + Interlocked.Increment(ref _n);
             return Task.Run(async () =>
             {
@@ -477,10 +489,14 @@ namespace FisherLogger
             }
 
             Directory.CreateDirectory(CacheDir);
+            // В ключ включено содержимое WAV, а не только путь/дату/размер:
+            // это исключает повторное использование устаревшей копии после замены звука.
             string stamp = Path.GetFullPath(sourcePath) + "|" + volume + "|" + File.GetLastWriteTimeUtc(sourcePath).Ticks + "|" + data.Length;
-            string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stamp)));
+            byte[] contentHash = SHA256.HashData(data);
+            byte[] keyInput = Encoding.UTF8.GetBytes(stamp).Concat(contentHash).ToArray();
+            string key = Convert.ToHexString(SHA256.HashData(keyInput));
             string output = Path.Combine(CacheDir, key + ".wav");
-            if (!File.Exists(output)) File.WriteAllBytes(output, data);
+            File.WriteAllBytes(output, data);
             return output;
         }
     }
