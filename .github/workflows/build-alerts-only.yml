@@ -68,3 +68,5 @@ jobs:
           files: |
             out/AnalyzerFisherOnline-1.4.8-win-x64.zip
             out/SHA256SUMS.txt
+
+# WAV volume fix package: 1.4.8
