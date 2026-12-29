@@ -375,11 +375,22 @@ namespace FisherLogger
 
         private void HideToTray()
         {
-            if (IsDisposed) return;
-            Hide();
-            ShowInTaskbar = false;
+            if (IsDisposed || Disposing) return;
+
+            // Do this on the UI thread. Changing ShowInTaskbar after Hide()
+            // can recreate the native window handle and make the form visible again.
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action(HideToTray)); } catch { }
+                return;
+            }
+
+            // Restore first, then remove the taskbar entry, and hide last.
+            // This keeps the scanner alive while ensuring it is not left onscreen.
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
+            ShowInTaskbar = false;
+            Hide();
         }
 
         private void ShowFromTray()
