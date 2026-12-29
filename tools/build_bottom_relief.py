@@ -152,22 +152,22 @@ def synthetic_tests() -> None:
     assert result[256 * n + 256] == 3
 
     pit = array.array("H", [300] * (n * n))
-    for y in range(248, 265):
-        for x in range(248, 265):
+    for y in range(252, 261):
+        for x in range(252, 261):
             pit[y * n + x] = 600
     result = classify_grid(pit, 1.0, 1.0)
     assert result[256 * n + 256] == 4
 
     shoal = array.array("H", [500] * (n * n))
-    for y in range(248, 265):
-        for x in range(248, 265):
+    for y in range(252, 261):
+        for x in range(252, 261):
             shoal[y * n + x] = 50
     result = classify_grid(shoal, 1.0, 1.0)
     assert result[256 * n + 256] == 5
 
     bank = array.array("H", [500] * (n * n))
-    for y in range(248, 265):
-        for x in range(248, 265):
+    for y in range(252, 261):
+        for x in range(252, 261):
             bank[y * n + x] = 250
     result = classify_grid(bank, 1.0, 1.0)
     assert result[256 * n + 256] == 6
