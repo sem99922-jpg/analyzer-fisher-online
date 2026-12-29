@@ -1912,7 +1912,7 @@ namespace FisherLogger
             {
                 // В облегчённом режиме только обновляем три строки в памяти:
                 // без SQLite, истории, аналитики и постоянных файловых записей.
-                try { _bottomScanner?.Publish(c); }
+                try { _bottomScanner?.Publish(c, _currentBaseId is int wb && wb > 0 ? (uint)wb : null); }
                 catch (Exception ex) { Log("[BOTTOM] показание не обработано: " + ex.Message); }
                 return;
             }

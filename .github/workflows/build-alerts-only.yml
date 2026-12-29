@@ -1,4 +1,4 @@
-name: Build Analyzer Fisher Online — Alerts Only + Bottom Scanner
+name: Build Analyzer Fisher Online — Alerts Only + Calculated Bottom Relief
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
       - "App/**"
       - "Data/**"
       - "tools/build_release.ps1"
+      - "tools/build_bottom_relief.py"
       - ".github/workflows/build-alerts-only.yml"
   workflow_dispatch:
 
@@ -19,6 +20,14 @@ jobs:
     steps:
       - name: Checkout alerts-only branch
         uses: actions/checkout@v4
+      - name: Setup Python for compact terrain relief generation
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate compact relief grids from verified TerrainData depth
+        shell: pwsh
+        run: |
+          python tools/build_bottom_relief.py --registry Data/assets/bathymetry/bathymetry_registry.json --bathy-dir Data/assets/bathymetry --out Data/assets/bathymetry/relief
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
         with:
@@ -27,31 +36,37 @@ jobs:
         shell: pwsh
         run: |
           try {
-            ./tools/build_release.ps1 -Version 1.5.0 -AlertsOnly -Out ./out
+            ./tools/build_release.ps1 -Version 1.5.1 -AlertsOnly -Out ./out
           } catch {
-            if (Test-Path ./out/publish_1.5.0.log) {
-              Get-Content ./out/publish_1.5.0.log
+            if (Test-Path ./out/publish_1.5.1.log) {
+              Get-Content ./out/publish_1.5.1.log
             }
             throw
           }
       - name: Verify alerts-only package
         shell: pwsh
         run: |
-          $zip = "./out/AnalyzerFisherOnline-1.5.0-win-x64.zip"
+          $zip = "./out/AnalyzerFisherOnline-1.5.1-win-x64.zip"
           if (!(Test-Path $zip)) { throw "Release ZIP was not created" }
           $check = "./out/package_check"
           Expand-Archive -Path $zip -DestinationPath $check -Force
           if (!(Test-Path "$check/FisherLogger95.exe")) { throw "Missing FisherLogger95.exe" }
-          if (Test-Path "$check/data/assets/maps") { throw "Map assets must not be included in alerts-only ZIP" }
+          if (Test-Path "$check/data/assets/maps") { throw "Map images must not be included in alerts-only ZIP" }
           $dataFiles = @(Get-ChildItem "$check/data" -Filter "*.json" -File)
           if ($dataFiles.Count -lt 1) { throw "Parser reference data is missing" }
-          "Verified executable, parser data, and no map asset directory."
+          $reliefRoot = "$check/data/assets/bathymetry/relief"
+          if (!(Test-Path "$reliefRoot/relief_registry.json")) { throw "Relief registry is missing" }
+          $reliefFiles = @(Get-ChildItem $reliefRoot -Filter "relief_*.u8.gz" -File)
+          $reliefRegistry = Get-Content "$reliefRoot/relief_registry.json" -Raw | ConvertFrom-Json
+          if ($reliefFiles.Count -ne $reliefRegistry.waterbodies.Count) { throw "Relief grids count does not match registry" }
+          if (Test-Path "$check/data/assets/bathymetry/depth_*.u16.gz") { throw "Full depth grids must not be included in alerts-only ZIP" }
+          "Verified executable, parser data, compact relief grids, and no map images/full depth grids."
       - name: Upload Windows ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AnalyzerFisherOnline-1.5.0-bottom-scanner-win-x64
+          name: AnalyzerFisherOnline-1.5.1-bottom-relief-win-x64
           path: |
-            out/AnalyzerFisherOnline-1.5.0-win-x64.zip
+            out/AnalyzerFisherOnline-1.5.1-win-x64.zip
             out/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
@@ -59,14 +74,14 @@ jobs:
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.0-bottom-scanner-test1
-          name: Analyzer Fisher Online 1.5.0 — компактный сканер дна
+          tag_name: v1.5.1-bottom-relief-test1
+          name: Analyzer Fisher Online 1.5.1 — рельеф дна
           target_commitish: simplified/alerts-only-1.4.5
           prerelease: true
           make_latest: false
           generate_release_notes: true
           files: |
-            out/AnalyzerFisherOnline-1.5.0-win-x64.zip
+            out/AnalyzerFisherOnline-1.5.1-win-x64.zip
             out/SHA256SUMS.txt
 
-# Bottom scanner package: 1.5.0
+# Bottom scanner package: 1.5.1

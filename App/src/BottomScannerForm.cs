@@ -20,6 +20,7 @@ namespace FisherLogger
             public bool OnGround;
             public bool GroundEvent;
             public bool Moving;
+            public string Relief = "—";
         }
 
         private readonly object _gate = new();
@@ -27,6 +28,7 @@ namespace FisherLogger
         private readonly Label[] _status = new Label[3];
         private readonly Label[] _bottom = new Label[3];
         private readonly Label[] _above = new Label[3];
+        private readonly Label[] _relief = new Label[3];
         private readonly Label[] _age = new Label[3];
         private readonly System.Windows.Forms.Timer _refresh;
 
@@ -44,7 +46,7 @@ namespace FisherLogger
             BackColor = Theme.Background;
             ForeColor = Theme.Text;
             Font = Theme.Ui;
-            ClientSize = new Size(520, 232);
+            ClientSize = new Size(700, 232);
 
             var root = new TableLayoutPanel
             {
@@ -85,38 +87,41 @@ namespace FisherLogger
             var columns = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 5,
+                ColumnCount = 6,
                 RowCount = 1,
                 BackColor = Theme.Surface,
                 Padding = new Padding(8, 3, 8, 3),
                 Margin = new Padding(0)
             };
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 23));
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 23));
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 58));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 19));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 17));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15));
             AddHeader(columns, "УДОЧКА", 0);
             AddHeader(columns, "СОСТОЯНИЕ", 1);
-            AddHeader(columns, "ГЛУБИНА ДНА", 2);
+            AddHeader(columns, "ГЛУБИНА", 2);
             AddHeader(columns, "НАД ДНОМ", 3);
-            AddHeader(columns, "ОБНОВЛЕНО", 4);
+            AddHeader(columns, "РЕЛЬЕФ", 4);
+            AddHeader(columns, "ОБНОВЛЕНО", 5);
             root.Controls.Add(columns, 0, 1);
 
             var rows = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 5,
+                ColumnCount = 6,
                 RowCount = 3,
                 BackColor = Theme.Background,
                 Margin = new Padding(0),
                 Padding = new Padding(0, 2, 0, 0)
             };
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 23));
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 23));
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 58));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 19));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 17));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15));
             for (int i = 0; i < 3; i++)
             {
                 rows.RowStyles.Add(new RowStyle(SizeType.Percent, 33.333f));
@@ -124,7 +129,8 @@ namespace FisherLogger
                 _status[i] = AddValue(rows, "Нет данных", i, 1, Theme.TextMuted);
                 _bottom[i] = AddValue(rows, "—", i, 2, Theme.Text);
                 _above[i] = AddValue(rows, "—", i, 3, Theme.Text);
-                _age[i] = AddValue(rows, "—", i, 4, Theme.TextMuted);
+                _relief[i] = AddValue(rows, "—", i, 4, Theme.TextMuted);
+                _age[i] = AddValue(rows, "—", i, 5, Theme.TextMuted);
             }
             root.Controls.Add(rows, 0, 2);
 
@@ -141,7 +147,7 @@ namespace FisherLogger
             footer.RowStyles.Add(new RowStyle(SizeType.Absolute, 17));
             footer.Controls.Add(new Label
             {
-                Text = "ГРУНТ / РЕЛЬЕФ: игра не передала отдельные значения",
+                Text = "РЕЛЬЕФ: расчёт по TerrainData — стол, склон, бровка, яма, отмель, банка",
                 Dock = DockStyle.Fill,
                 AutoSize = false,
                 ForeColor = Theme.Warning,
@@ -150,7 +156,7 @@ namespace FisherLogger
             }, 0, 0);
             footer.Controls.Add(new Label
             {
-                Text = "Глубина: Depth2 / 100 · высота: (Depth2 − Depth1) / 100; сверить с глубиномером",
+                Text = "ГРУНТ: материал (ил/песок/глина/камень) пока не получен из TerrainLayer/пакетов игры",
                 Dock = DockStyle.Fill,
                 AutoSize = false,
                 ForeColor = Theme.TextMuted,
@@ -164,7 +170,7 @@ namespace FisherLogger
             Location = new Point(Math.Max(0, wa.Right - Width - 24), Math.Max(0, wa.Top + 48));
 
             var tip = new ToolTip();
-            tip.SetToolTip(footer, "Пакет 1120 содержит on_ground и ground_event, а также две глубинные величины. Поля типа грунта и рельефа в текущем разборе не обнаружены. Показания глубины пересчитаны по формуле, используемой в текущем SessionCoach.");
+            tip.SetToolTip(footer, "Рельеф вычисляется заранее по высотам игрового TerrainData в сетке 512×512 и показывается по координатам наживки. Это расчёт формы дна, а не отдельный код грунта от сервера. Материал дна будет определён отдельно по TerrainLayer/Alphamap или игровому полю ground_type. Показания живой глубины требуют сверки с игровым глубиномером.");
             _refresh = new System.Windows.Forms.Timer { Interval = 500 };
             _refresh.Tick += (s, e) => RefreshRows();
             _refresh.Start();
@@ -204,10 +210,11 @@ namespace FisherLogger
         }
 
         /// <summary>Called from the packet parser thread; updates only this in-memory snapshot.</summary>
-        public void Publish(ServerCheck check)
+        public void Publish(ServerCheck check, uint? waterbodyId)
         {
             if (check == null || check.Rod < 0 || check.Rod > 2 || IsDisposed) return;
 
+            var relief = BottomRelief.At(waterbodyId, check.BaitX, check.BaitZ);
             double? depth2 = ToMetres(check.Depth2);
             double? height = ToMetres(check.Depth2 - check.Depth1);
             bool onGround = check.Flags.Length > 1 && check.Flags[1] == 1;
@@ -223,7 +230,8 @@ namespace FisherLogger
                     AboveBottomMetres = height.HasValue ? Math.Max(0, height.Value) : null,
                     OnGround = onGround,
                     GroundEvent = groundEvent,
-                    Moving = moving
+                    Moving = moving,
+                    Relief = relief?.Name ?? "нет сетки"
                 };
             }
         }
@@ -253,6 +261,7 @@ namespace FisherLogger
                     _status[i].ForeColor = Theme.TextMuted;
                     _bottom[i].Text = "—";
                     _above[i].Text = "—";
+                    _relief[i].Text = "—";
                     _age[i].Text = "—";
                     continue;
                 }
@@ -287,16 +296,20 @@ namespace FisherLogger
 
                 _bottom[i].Text = r.BottomMetres is double b ? b.ToString("0.00", Ru) + " м" : "—";
                 _above[i].Text = r.AboveBottomMetres is double h ? h.ToString("0.00", Ru) + " м" : "—";
+                _relief[i].Text = r.Relief;
                 _age[i].Text = age < 60 ? ((int)age).ToString(Ru) + " с" : ((int)(age / 60)).ToString(Ru) + " м";
+                _relief[i].ForeColor = r.Relief is "нет сетки" or "нет данных" ? Theme.TextMuted : Theme.AccentGreen;
                 if (stale)
                 {
                     _bottom[i].ForeColor = Theme.TextMuted;
                     _above[i].ForeColor = Theme.TextMuted;
+                    _relief[i].ForeColor = Theme.TextMuted;
                 }
                 else
                 {
                     _bottom[i].ForeColor = Theme.Text;
                     _above[i].ForeColor = Theme.Text;
+                    if (r.Relief is not ("нет сетки" or "нет данных")) _relief[i].ForeColor = Theme.AccentGreen;
                 }
             }
         }

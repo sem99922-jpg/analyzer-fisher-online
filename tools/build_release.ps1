@@ -32,7 +32,7 @@ New-Item -ItemType Directory "$pub\data" -Force | Out-Null
 Get-ChildItem $Data -File -Filter *.json | Copy-Item -Destination "$pub\data"
 if (Test-Path "$Data\assets") {
   if ($AlertsOnly) {
-    # Keep fish/item artwork, but omit map backgrounds and the map registry.
+    # Keep fish/item artwork; exclude map images and the full bathymetry package.
     & robocopy "$Data\assets" "$pub\data\assets" /E /XD maps bathymetry /NFL /NDL /NJH /NJS | Out-Null
   } else {
     & robocopy "$Data\assets" "$pub\data\assets" /E /NFL /NDL /NJH /NJS | Out-Null
@@ -43,6 +43,13 @@ if (Test-Path "$Data\assets") {
   if ($AlertsOnly) {
     Remove-Item "$pub\data\assets\maps" -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item "$pub\data\assets\bathymetry" -Recurse -Force -ErrorAction SilentlyContinue
+    $reliefSrc = Join-Path $Data "assets\bathymetry\relief"
+    $reliefDst = Join-Path $pub "data\assets\bathymetry\relief"
+    if (!(Test-Path (Join-Path $reliefSrc "relief_registry.json"))) {
+      throw "compact bottom-relief registry is missing: $reliefSrc"
+    }
+    New-Item -ItemType Directory $reliefDst -Force | Out-Null
+    Copy-Item (Join-Path $reliefSrc "*") $reliefDst -Force
   }
 }
 
