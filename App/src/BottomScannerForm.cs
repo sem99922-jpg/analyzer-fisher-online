@@ -83,9 +83,29 @@ namespace FisherLogger
                 AutoSize = true,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
+            var hideButton = new Button
+            {
+                Text = "В трей",
+                Font = Theme.GridHeader,
+                ForeColor = Theme.Text,
+                BackColor = Theme.SurfaceAlt,
+                FlatStyle = FlatStyle.Flat,
+                Size = new Size(76, 25),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                TabStop = false
+            };
+            hideButton.FlatAppearance.BorderColor = Theme.Border;
+            hideButton.Click += (s, e) => HideToTray();
             header.Controls.Add(title);
             header.Controls.Add(live);
-            header.Resize += (s, e) => live.Location = new Point(Math.Max(0, header.ClientSize.Width - live.Width), 8);
+            header.Controls.Add(hideButton);
+            header.Resize += (s, e) =>
+            {
+                hideButton.Location = new Point(Math.Max(0, header.ClientSize.Width - hideButton.Width), 2);
+                live.Location = new Point(Math.Max(0, hideButton.Left - live.Width - 12), 8);
+            };
+            hideButton.Location = new Point(Math.Max(0, header.ClientSize.Width - hideButton.Width), 2);
+            live.Location = new Point(Math.Max(0, hideButton.Left - live.Width - 12), 8);
             root.Controls.Add(header, 0, 0);
 
             var columns = new TableLayoutPanel
@@ -357,6 +377,7 @@ namespace FisherLogger
         {
             if (IsDisposed) return;
             Hide();
+            ShowInTaskbar = false;
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
         }
@@ -364,10 +385,10 @@ namespace FisherLogger
         private void ShowFromTray()
         {
             if (IsDisposed) return;
+            ShowInTaskbar = true;
             if (!Visible) Show();
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
-            ShowInTaskbar = true;
             Activate();
             BringToFront();
         }
