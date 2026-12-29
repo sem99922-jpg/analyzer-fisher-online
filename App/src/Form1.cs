@@ -1912,7 +1912,15 @@ namespace FisherLogger
             {
                 // В облегчённом режиме только обновляем три строки в памяти:
                 // без SQLite, истории, аналитики и постоянных файловых записей.
-                try { _bottomScanner?.Publish(c, _currentBaseId is int wb && wb > 0 ? (uint)wb : null); }
+                try
+                {
+                    uint? reliefWaterbodyId = _currentBaseId is int wb && wb > 0 ? (uint)wb : null;
+                    // c2s 1120 carries the spawn LocId. If Player.log/VSFT has not supplied
+                    // the waterbody yet, resolve that spawn through the existing catch index.
+                    if (!reliefWaterbodyId.HasValue && c.LocId > 0)
+                        reliefWaterbodyId = WaterForSpawn(c.LocId);
+                    _bottomScanner?.Publish(c, reliefWaterbodyId);
+                }
                 catch (Exception ex) { Log("[BOTTOM] показание не обработано: " + ex.Message); }
                 return;
             }
