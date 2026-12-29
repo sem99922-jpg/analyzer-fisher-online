@@ -21,6 +21,7 @@ namespace FisherLogger
             public bool GroundEvent;
             public bool Moving;
             public string Relief = "—";
+            public bool HasRelief;
         }
 
         private readonly object _gate = new();
@@ -31,6 +32,9 @@ namespace FisherLogger
         private readonly Label[] _relief = new Label[3];
         private readonly Label[] _age = new Label[3];
         private readonly System.Windows.Forms.Timer _refresh;
+        private readonly NotifyIcon _trayIcon;
+        private readonly ContextMenuStrip _trayMenu;
+        private bool _trayDisposed;
 
         private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
@@ -166,6 +170,37 @@ namespace FisherLogger
             root.Controls.Add(footer, 0, 3);
 
             Controls.Add(root);
+
+            // The scanner is a separate window from the main alerts-only process.
+            // Keep it available from its own tray icon when minimized or closed with X.
+            _trayMenu = new ContextMenuStrip();
+            var openTrayItem = new ToolStripMenuItem("Открыть сканер");
+            openTrayItem.Click += (s, e) => ShowFromTray();
+            var hideTrayItem = new ToolStripMenuItem("Скрыть в трей");
+            hideTrayItem.Click += (s, e) => HideToTray();
+            _trayMenu.Items.Add(openTrayItem);
+            _trayMenu.Items.Add(hideTrayItem);
+
+            Icon trayImage = Theme.AppIcon != null
+                ? (Icon)Theme.AppIcon.Clone()
+                : (Icon)SystemIcons.Application.Clone();
+            _trayIcon = new NotifyIcon
+            {
+                Icon = trayImage,
+                Text = "Fisher Online — сканер дна",
+                ContextMenuStrip = _trayMenu,
+                Visible = true
+            };
+            _trayIcon.MouseClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left) ShowFromTray();
+            };
+            _trayIcon.DoubleClick += (s, e) => ShowFromTray();
+            Resize += (s, e) =>
+            {
+                if (WindowState == FormWindowState.Minimized) HideToTray();
+            };
+
             var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
             Location = new Point(Math.Max(0, wa.Right - Width - 24), Math.Max(0, wa.Top + 48));
 
@@ -214,7 +249,8 @@ namespace FisherLogger
         {
             if (check == null || check.Rod < 0 || check.Rod > 2 || IsDisposed) return;
 
-            var relief = BottomRelief.At(waterbodyId, check.BaitX, check.BaitZ);
+            bool hasRelief = BottomRelief.TryAt(waterbodyId, check.BaitX, check.BaitZ,
+                out var relief, out string reliefStatus);
             double? depth2 = ToMetres(check.Depth2);
             double? height = ToMetres(check.Depth2 - check.Depth1);
             bool onGround = check.Flags.Length > 1 && check.Flags[1] == 1;
@@ -231,7 +267,10 @@ namespace FisherLogger
                     OnGround = onGround,
                     GroundEvent = groundEvent,
                     Moving = moving,
-                    Relief = relief?.Name ?? "нет сетки"
+                    Relief = hasRelief && relief != null
+                        ? relief.Name
+                        : (waterbodyId.HasValue ? reliefStatus : "нет ID водоёма"),
+                    HasRelief = hasRelief
                 };
             }
         }
@@ -298,7 +337,7 @@ namespace FisherLogger
                 _above[i].Text = r.AboveBottomMetres is double h ? h.ToString("0.00", Ru) + " м" : "—";
                 _relief[i].Text = r.Relief;
                 _age[i].Text = age < 60 ? ((int)age).ToString(Ru) + " с" : ((int)(age / 60)).ToString(Ru) + " м";
-                _relief[i].ForeColor = r.Relief is "нет сетки" or "нет данных" ? Theme.TextMuted : Theme.AccentGreen;
+                _relief[i].ForeColor = r.HasRelief ? Theme.AccentGreen : Theme.TextMuted;
                 if (stale)
                 {
                     _bottom[i].ForeColor = Theme.TextMuted;
@@ -309,16 +348,64 @@ namespace FisherLogger
                 {
                     _bottom[i].ForeColor = Theme.Text;
                     _above[i].ForeColor = Theme.Text;
-                    if (r.Relief is not ("нет сетки" or "нет данных")) _relief[i].ForeColor = Theme.AccentGreen;
+                    if (r.HasRelief) _relief[i].ForeColor = Theme.AccentGreen;
                 }
             }
+        }
+
+        private void HideToTray()
+        {
+            if (IsDisposed) return;
+            Hide();
+            if (WindowState == FormWindowState.Minimized)
+                WindowState = FormWindowState.Normal;
+        }
+
+        private void ShowFromTray()
+        {
+            if (IsDisposed) return;
+            if (!Visible) Show();
+            if (WindowState == FormWindowState.Minimized)
+                WindowState = FormWindowState.Normal;
+            ShowInTaskbar = true;
+            Activate();
+            BringToFront();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                HideToTray();
+                return;
+            }
+            base.OnFormClosing(e);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             _refresh.Stop();
-            _refresh.Dispose();
             base.OnFormClosed(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !_trayDisposed)
+            {
+                _trayDisposed = true;
+                try { _refresh.Stop(); _refresh.Dispose(); } catch { }
+                try
+                {
+                    _trayIcon.Visible = false;
+                    Icon? trayImage = _trayIcon.Icon;
+                    _trayIcon.Dispose();
+                    trayImage?.Dispose();
+                }
+                catch { }
+                try { _trayMenu.Dispose(); } catch { }
+            }
+            base.Dispose(disposing);
         }
     }
 }
