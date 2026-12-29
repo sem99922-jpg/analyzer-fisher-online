@@ -542,7 +542,15 @@ namespace FisherLogger
             _deepParser.FishTakenDetected += OnFishTaken;     // FIX-01
             CatchNotificationForm.Logger = Log;
             BiteToastManager.Log = Log; MciAudio.Log = Log;   // NOTIFY-02
-            Shown += (s, e) => { if (AlertsOnly) StartTray(); else StartOverlay(); }; // alerts-only: без радара и мини-карты
+            Shown += (s, e) =>
+            {
+                if (AlertsOnly)
+                {
+                    StartTray();
+                    StartBottomScanner();
+                }
+                else StartOverlay();
+            }; // alerts-only: компактный сканер дна без карт и радара
             Shown += (s, e) => { if (!_suppressPersistence && !AlertsOnly) StartAutoUpdateCheck(); }; // RELEASE-02
             Shown += (s, e) => { if (!_suppressPersistence && !AlertsOnly) TryAutoStartCompanion(); }; // NEXT-ANDROID-03
             IconLoader.Logger = Log; // DESIGN: missing icon files are logged once
@@ -1883,10 +1891,31 @@ namespace FisherLogger
         // NEXT-ANALYTICS-04: casts and rod events are written through CastLifecycleTracker (same semantics as replay).
         private CastLifecycleTracker? _attempts;
         private ServerCheckLogger? _checks;   // NEXT-BITE-IMPLEMENT-01: c2s 1120 observations (not attempts)
+        private BottomScannerForm? _bottomScanner;
+
+        private void StartBottomScanner()
+        {
+            try
+            {
+                if (_bottomScanner is { IsDisposed: false }) return;
+                _bottomScanner = new BottomScannerForm();
+                _bottomScanner.Show();
+                Log("[BOTTOM] компактный сканер дна запущен; ждём показания трёх удочек");
+            }
+            catch (Exception ex) { Log("[BOTTOM] окно не запущено: " + ex.Message); }
+        }
+
 
         private void OnServerCheck(ServerCheck c)
         {
-            if (AlertsOnly) return;
+            if (AlertsOnly)
+            {
+                // В облегчённом режиме только обновляем три строки в памяти:
+                // без SQLite, истории, аналитики и постоянных файловых записей.
+                try { _bottomScanner?.Publish(c); }
+                catch (Exception ex) { Log("[BOTTOM] показание не обработано: " + ex.Message); }
+                return;
+            }
             try { _attempts?.NoteCheck(c.Rod, c.Timestamp == default ? DateTime.Now : c.Timestamp); }   // FIX-01
             catch (Exception ex) { Log("[ATTEMPT] проверка не учтена: " + ex.Message); }
             try { _checks?.OnCheck(c, _currentBaseId is int wb && wb > 0 ? (uint)wb : null); }
@@ -4801,6 +4830,8 @@ namespace FisherLogger
             try { _companion?.Dispose(); } catch { } // NEXT-ANDROID-01
             _companion = null;
             try { _overlay?.Dispose(); } catch { } // OVERLAY
+            try { _bottomScanner?.Dispose(); } catch { } _bottomScanner = null; // BOTTOM-SCANNER
+
             try { _tray?.Dispose(); } catch { } _tray = null;   // NOTIFY-02
             try { BiteToastManager.CloseAll(); } catch { }
             _overlay = null;
