@@ -48,34 +48,60 @@ namespace FisherLogger
         public static Action<string>? Log;
 
         public static Result? At(uint? waterbodyId, double x, double z)
+            => TryAt(waterbodyId, x, z, out var result, out _) ? result : null;
+
+        /// <summary>
+        /// Samples the relief grid and returns a user-readable reason when no class can be shown.
+        /// This distinguishes an unsupported waterbody from a missing file or out-of-range position.
+        /// </summary>
+        public static bool TryAt(uint? waterbodyId, double x, double z, out Result? result, out string status)
         {
+            result = null;
+            status = "нет ID водоёма";
             if (!waterbodyId.HasValue || waterbodyId.Value == 0 ||
                 !double.IsFinite(x) || !double.IsFinite(z))
-                return null;
+                return false;
 
             lock (Sync)
             {
                 EnsureRegistry();
                 if (_entries == null || !_entries.TryGetValue(waterbodyId.Value, out var e))
-                    return null;
+                {
+                    status = "нет карты №" + waterbodyId.Value;
+                    return false;
+                }
                 if (x < e.MinX || x > e.MaxX || z < e.MinZ || z > e.MaxZ)
-                    return null;
+                {
+                    status = "координаты вне карты";
+                    return false;
+                }
 
                 if (e.Values == null && !LoadGrid(e))
-                    return null;
+                {
+                    status = "сетка не загрузилась";
+                    return false;
+                }
 
                 int ix = (int)Math.Floor((x - e.MinX) / (e.MaxX - e.MinX) * e.Width);
                 int iy = (int)Math.Floor((e.MaxZ - z) / (e.MaxZ - e.MinZ) * e.Height);
                 ix = Math.Clamp(ix, 0, e.Width - 1);
                 iy = Math.Clamp(iy, 0, e.Height - 1);
                 int code = e.Values![iy * e.Width + ix];
-                return new Result
+                if (code == 0)
+                {
+                    status = "нет данных в этой точке";
+                    return false;
+                }
+
+                result = new Result
                 {
                     Code = code,
                     Name = Names.TryGetValue(code, out var name) ? name : "неизвестный класс",
                     Confidence = e.Confidence,
                     WaterName = e.Name
                 };
+                status = e.Name;
+                return true;
             }
         }
 
