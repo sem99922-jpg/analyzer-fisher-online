@@ -1,14 +1,6 @@
 name: Build Analyzer Fisher Online — Alerts Only + Calculated Bottom Relief
 
 on:
-  push:
-    branches: [simplified/alerts-only-1.4.5]
-    paths:
-      - "App/**"
-      - "Data/**"
-      - "tools/build_release.ps1"
-      - "tools/build_bottom_relief.py"
-      - ".github/workflows/build-alerts-only.yml"
   workflow_dispatch:
 
 permissions:
