@@ -276,15 +276,24 @@ namespace FisherLogger
     {
         [DllImport("winmm.dll", CharSet = CharSet.Unicode)] private static extern int mciSendString(string cmd, StringBuilder? ret, int len, IntPtr cb);
         private static int _n;
+        private static readonly object MciLock = new();
         public static Action<string>? Log;
         public static string LastError = "";
 
-        // WAV is a waveform-audio device; treating it as MPEG video makes MCI reject or fail to play it.
-        private static string DeviceType(string path)
-            => string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase) ? "waveaudio" : "mpegvideo";
+        // MCI — общий для процесса диспетчер устройств. Сериализуем команды,
+        // чтобы параллельные уведомления с трёх удочек не пересекались на уровне WinMM.
+        private static int Send(string command, StringBuilder? result = null)
+        {
+            lock (MciLock)
+                return mciSendString(command, result, result?.Capacity ?? 0, IntPtr.Zero);
+        }
 
-        // Some Windows waveaudio drivers ignore MCI's per-device volume command.
-        // For ordinary PCM WAV files, attenuate the samples themselves so 1% really is 1%.
+        // WAV — waveform audio; MP3/WMA/M4A воспроизводятся через MCI MPEG device.
+        private static string DeviceType(string path) =>
+            string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase) ? "waveaudio" : "mpegvideo";
+
+        // Для PCM WAV громкость меняется в самих сэмплах: некоторые waveaudio-драйверы
+        // игнорируют setaudio. Копия кэшируется, поэтому на каждой поклёвке файл не пересчитывается.
         private static string PreparePlayback(string path, int volume, out int mciVolume)
         {
             volume = Math.Clamp(volume, 0, 100);
@@ -292,91 +301,119 @@ namespace FisherLogger
             if (!string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase) || volume >= 100)
                 return path;
 
-            // WAV нельзя незаметно возвращать к оригиналу: на части waveaudio-драйверов
-            // MCI setaudio игнорируется, и пользователь получает звук на полной громкости.
-            try
+            string? scaled = WaveVolumeScaler.CreateScaledCopy(path, volume);
+            if (!string.IsNullOrEmpty(scaled) && File.Exists(scaled))
             {
-                string? scaled = WaveVolumeScaler.CreateScaledCopy(path, volume);
-                if (!string.IsNullOrEmpty(scaled) && File.Exists(scaled))
-                {
-                    mciVolume = 1000; // громкость уже записана непосредственно в PCM-сэмплы
-                    Log?.Invoke("[SOUND] WAV: применено " + volume + "%");
-                    return scaled;
-                }
-                Log?.Invoke("[SOUND] WAV не удалось обработать для " + volume + "%; воспроизведение отменено, чтобы не включать исходник на полной громкости.");
-                return "";
+                mciVolume = 1000;
+                return scaled;
             }
-            catch (Exception ex)
-            {
-                Log?.Invoke("[SOUND] WAV-регулировка не удалась; воспроизведение отменено: " + ex.Message);
-                return "";
-            }
+
+            Log?.Invoke("[SOUND] WAV не удалось подготовить для " + volume + "%; воспроизведение отменено, чтобы не проиграть исходник на полной громкости.");
+            return "";
         }
 
         private static void SetDeviceVolume(string alias, int volume)
         {
-            int rc = mciSendString("setaudio " + alias + " volume to " + volume, null, 0, IntPtr.Zero);
+            int rc = Send("setaudio " + alias + " volume to " + volume);
             if (rc != 0)
-                Log?.Invoke("[SOUND] MCI не применил громкость (код " + rc + "); для PCM WAV уровень уже изменён в аудиоданных.");
+                Log?.Invoke("[SOUND] MCI не применил setaudio (код " + rc + "); для PCM WAV громкость уже изменена в аудиоданных.");
         }
 
         public static bool Play(string? path, int volume, int maxMs)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || volume <= 0) return false;
-            string playbackPath = PreparePlayback(path, volume, out int mciVolume);
+            string playbackPath;
+            int mciVolume;
+            try { playbackPath = PreparePlayback(path, volume, out mciVolume); }
+            catch (Exception ex) { LastError = ex.Message; Log?.Invoke("[SOUND] " + ex.Message); return false; }
             if (string.IsNullOrEmpty(playbackPath)) return false;
+
             string alias = "fl_snd" + Interlocked.Increment(ref _n);
-            int r = mciSendString("open \"" + playbackPath + "\" type " + DeviceType(playbackPath) + " alias " + alias, null, 0, IntPtr.Zero);
+            int r = Send("open \"" + playbackPath + "\" type " + DeviceType(playbackPath) + " alias " + alias);
             if (r != 0) { LastError = "open " + r; Log?.Invoke("[SOUND] не удалось открыть " + Path.GetFileName(playbackPath) + " (MCI " + r + ")"); return false; }
-            mciSendString("set " + alias + " time format milliseconds", null, 0, IntPtr.Zero);
-            SetDeviceVolume(alias, mciVolume);
-            var sb = new StringBuilder(32); mciSendString("status " + alias + " length", sb, sb.Capacity, IntPtr.Zero);
-            int len = int.TryParse(sb.ToString(), out var l) && l > 0 ? l : maxMs;
-            int stopAt = Math.Min(len, maxMs);
-            r = mciSendString("play " + alias + " from 0 to " + stopAt, null, 0, IntPtr.Zero);
-            if (r != 0) { LastError = "play " + r; mciSendString("close " + alias, null, 0, IntPtr.Zero); return false; }
-            var t = new System.Windows.Forms.Timer { Interval = stopAt + 400 };
-            t.Tick += (s, e) => { t.Stop(); t.Dispose(); mciSendString("close " + alias, null, 0, IntPtr.Zero); };
-            t.Start();
-            LastError = "";
-            return true;
+
+            bool opened = true;
+            bool handedToTimer = false;
+            try
+            {
+                Send("set " + alias + " time format milliseconds");
+                SetDeviceVolume(alias, mciVolume);
+                var sb = new StringBuilder(32);
+                Send("status " + alias + " length", sb);
+                int len = int.TryParse(sb.ToString(), out var l) && l > 0 ? l : maxMs;
+                int stopAt = Math.Clamp(Math.Min(len, maxMs), 1, 15000);
+                r = Send("play " + alias + " from 0 to " + stopAt);
+                if (r != 0) { LastError = "play " + r; return false; }
+
+                var timer = new System.Windows.Forms.Timer { Interval = stopAt + 250 };
+                timer.Tick += (s, e) =>
+                {
+                    timer.Stop();
+                    timer.Dispose();
+                    Send("stop " + alias);
+                    Send("close " + alias);
+                    opened = false;
+                };
+                timer.Start();
+                handedToTimer = true;
+                LastError = "";
+                return true;
+            }
+            finally
+            {
+                // На ошибке закрываем устройство сразу; при успешном старте его закроет таймер.
+                if (opened && !handedToTimer)
+                {
+                    Send("stop " + alias);
+                    Send("close " + alias);
+                }
+            }
         }
 
-        // NOTIFY-ASYNC-01: MCI calls can block the UI thread; start/close sounds on a worker.
+        // Асинхронное воспроизведение: подготовка WAV и все потенциально долгие операции
+        // выполняются вне UI-потока. Каждый alias закрывается в finally даже при ошибке/исключении.
         public static Task PlayAsync(string? path, int volume, int maxMs)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || volume <= 0) return Task.CompletedTask;
-            string playbackPath = PreparePlayback(path, volume, out int mciVolume);
-            if (string.IsNullOrEmpty(playbackPath)) return Task.CompletedTask;
-            string alias = "fl_snd" + Interlocked.Increment(ref _n);
+            int safeVolume = Math.Clamp(volume, 0, 100);
+            int safeMaxMs = Math.Clamp(maxMs, 500, 15000);
+
             return Task.Run(async () =>
             {
+                string alias = "fl_snd" + Interlocked.Increment(ref _n);
                 bool opened = false;
                 try
                 {
-                    int r = mciSendString("open \"" + playbackPath + "\" type " + DeviceType(playbackPath) + " alias " + alias, null, 0, IntPtr.Zero);
+                    string playbackPath = PreparePlayback(path, safeVolume, out int mciVolume);
+                    if (string.IsNullOrEmpty(playbackPath)) return;
+
+                    int r = Send("open \"" + playbackPath + "\" type " + DeviceType(playbackPath) + " alias " + alias);
                     if (r != 0)
                     {
                         LastError = "open " + r;
                         Log?.Invoke("[SOUND] не удалось открыть " + Path.GetFileName(playbackPath) + " (MCI " + r + ")");
                         return;
                     }
+
                     opened = true;
-                    mciSendString("set " + alias + " time format milliseconds", null, 0, IntPtr.Zero);
+                    Send("set " + alias + " time format milliseconds");
                     SetDeviceVolume(alias, mciVolume);
+
                     var sb = new StringBuilder(32);
-                    mciSendString("status " + alias + " length", sb, sb.Capacity, IntPtr.Zero);
-                    int len = int.TryParse(sb.ToString(), out var l) && l > 0 ? l : maxMs;
-                    int stopAt = Math.Max(1, Math.Min(len, maxMs));
-                    r = mciSendString("play " + alias + " from 0 to " + stopAt, null, 0, IntPtr.Zero);
+                    Send("status " + alias + " length", sb);
+                    int len = int.TryParse(sb.ToString(), out var l) && l > 0 ? l : safeMaxMs;
+                    int stopAt = Math.Clamp(Math.Min(len, safeMaxMs), 1, 15000);
+
+                    r = Send("play " + alias + " from 0 to " + stopAt);
                     if (r != 0)
                     {
                         LastError = "play " + r;
                         Log?.Invoke("[SOUND] не удалось запустить звук (MCI " + r + ")");
                         return;
                     }
+
                     LastError = "";
-                    await Task.Delay(stopAt + 400).ConfigureAwait(false);
+                    await Task.Delay(stopAt + 250).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -385,7 +422,13 @@ namespace FisherLogger
                 }
                 finally
                 {
-                    if (opened) mciSendString("close " + alias, null, 0, IntPtr.Zero);
+                    if (opened)
+                    {
+                        Send("stop " + alias);
+                        int closeResult = Send("close " + alias);
+                        if (closeResult != 0)
+                            Log?.Invoke("[SOUND] не удалось закрыть аудиоустройство (MCI " + closeResult + ")");
+                    }
                 }
             });
         }
@@ -393,12 +436,16 @@ namespace FisherLogger
         /// <summary>Длина файла, мс (0 — не открылся). Для проверки.</summary>
         public static int LengthMs(string path)
         {
-            string alias = "fl_len" + (++_n);
-            if (mciSendString("open \"" + path + "\" type " + DeviceType(path) + " alias " + alias, null, 0, IntPtr.Zero) != 0) return 0;
-            mciSendString("set " + alias + " time format milliseconds", null, 0, IntPtr.Zero);
-            var sb = new StringBuilder(32); mciSendString("status " + alias + " length", sb, sb.Capacity, IntPtr.Zero);
-            mciSendString("close " + alias, null, 0, IntPtr.Zero);
-            return int.TryParse(sb.ToString(), out var l) ? l : 0;
+            string alias = "fl_len" + Interlocked.Increment(ref _n);
+            if (Send("open \"" + path + "\" type " + DeviceType(path) + " alias " + alias) != 0) return 0;
+            try
+            {
+                Send("set " + alias + " time format milliseconds");
+                var sb = new StringBuilder(32);
+                Send("status " + alias + " length", sb);
+                return int.TryParse(sb.ToString(), out var l) ? l : 0;
+            }
+            finally { Send("close " + alias); }
         }
     }
 
@@ -406,11 +453,44 @@ namespace FisherLogger
     internal static class WaveVolumeScaler
     {
         private static readonly string CacheDir = Path.Combine(Path.GetTempPath(), "FisherLogger", "SoundCache");
+        private static readonly Lazy<bool> CacheCleanup = new(CleanupCache, LazyThreadSafetyMode.ExecutionAndPublication);
+
+        // Однократная уборка старых/временных копий. Во время игры кэш не сканируется повторно.
+        private static bool CleanupCache()
+        {
+            try
+            {
+                if (!Directory.Exists(CacheDir)) return true;
+                var files = new DirectoryInfo(CacheDir).GetFiles("*.wav")
+                    .OrderByDescending(f => f.LastWriteTimeUtc).ToArray();
+                DateTime cutoff = DateTime.UtcNow.AddDays(-14);
+                for (int i = 0; i < files.Length; i++)
+                {
+                    if (i >= 48 || files[i].LastWriteTimeUtc < cutoff)
+                        try { files[i].Delete(); } catch { }
+                }
+                foreach (string temp in Directory.GetFiles(CacheDir, "*.tmp"))
+                    try { if (File.GetLastWriteTimeUtc(temp) < DateTime.UtcNow.AddHours(-2)) File.Delete(temp); } catch { }
+            }
+            catch { }
+            return true;
+        }
 
         public static string? CreateScaledCopy(string sourcePath, int volume)
         {
             volume = Math.Clamp(volume, 0, 100);
             if (volume >= 100) return sourcePath;
+            _ = CacheCleanup.Value;
+
+            var source = new FileInfo(sourcePath);
+            if (!source.Exists) return null;
+            // Метаданные источника и уровень громкости — быстрый ключ к готовой копии.
+            string stamp = Path.GetFullPath(sourcePath) + "|" + volume + "|" + source.Length + "|" + source.LastWriteTimeUtc.Ticks;
+            string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stamp)));
+            Directory.CreateDirectory(CacheDir);
+            string output = Path.Combine(CacheDir, key + ".wav");
+            if (File.Exists(output)) return output;
+
             byte[] data = File.ReadAllBytes(sourcePath);
             if (data.Length < 44 || Encoding.ASCII.GetString(data, 0, 4) != "RIFF" ||
                 Encoding.ASCII.GetString(data, 8, 4) != "WAVE") return null;
@@ -488,16 +568,20 @@ namespace FisherLogger
                 }
             }
 
-            Directory.CreateDirectory(CacheDir);
-            // В ключ включено содержимое WAV, а не только путь/дату/размер:
-            // это исключает повторное использование устаревшей копии после замены звука.
-            string stamp = Path.GetFullPath(sourcePath) + "|" + volume + "|" + File.GetLastWriteTimeUtc(sourcePath).Ticks + "|" + data.Length;
-            byte[] contentHash = SHA256.HashData(data);
-            byte[] keyInput = Encoding.UTF8.GetBytes(stamp).Concat(contentHash).ToArray();
-            string key = Convert.ToHexString(SHA256.HashData(keyInput));
-            string output = Path.Combine(CacheDir, key + ".wav");
-            File.WriteAllBytes(output, data);
-            return output;
+            // Пишем во временный файл и атомарно переносим. Уже открытый MCI WAV
+            // никогда не перезаписывается при следующей поклёвке.
+            string tempPath = output + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllBytes(tempPath, data);
+                try { File.Move(tempPath, output, false); }
+                catch (IOException) when (File.Exists(output)) { }
+                return File.Exists(output) ? output : null;
+            }
+            finally
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            }
         }
     }
 

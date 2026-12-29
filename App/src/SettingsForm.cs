@@ -231,7 +231,7 @@ namespace FisherLogger
                 var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
                 NSounds[i].Width = 220;
                 var play = new Button { Text = "▶ Проверить", Width = 82, Height = 28, Margin = new Padding(5, 0, 0, 0) }; Theme.StyleButton(play, Theme.ButtonNeutral);
-                play.Click += (s, e) => MciAudio.Play(SoundBank.Resolve(cls, SoundValue(NSounds[cls])), NVolume.Value, (int)NMaxSound.Value * 1000);
+                play.Click += (s, e) => { _ = MciAudio.PlayAsync(SoundBank.Resolve(cls, SoundValue(NSounds[cls])), NVolume.Value, (int)NMaxSound.Value * 1000); };
                 var load = new Button { Text = "Выбрать файл…", Width = 112, Height = 28, Margin = new Padding(5, 0, 0, 0) }; Theme.StyleButton(load, Theme.ButtonNeutral);
                 load.Click += (s, e) =>
                 {

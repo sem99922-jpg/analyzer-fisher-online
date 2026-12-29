@@ -1,4 +1,4 @@
-name: Build Analyzer Fisher Online — Alerts Only
+name: Build Analyzer Fisher Online — Alerts Only (sound reliability)
 
 on:
   push:
@@ -27,17 +27,17 @@ jobs:
         shell: pwsh
         run: |
           try {
-            ./tools/build_release.ps1 -Version 1.4.8 -AlertsOnly -Out ./out
+            ./tools/build_release.ps1 -Version 1.4.9 -AlertsOnly -Out ./out
           } catch {
-            if (Test-Path ./out/publish_1.4.8.log) {
-              Get-Content ./out/publish_1.4.8.log
+            if (Test-Path ./out/publish_1.4.9.log) {
+              Get-Content ./out/publish_1.4.9.log
             }
             throw
           }
       - name: Verify alerts-only package
         shell: pwsh
         run: |
-          $zip = "./out/AnalyzerFisherOnline-1.4.8-win-x64.zip"
+          $zip = "./out/AnalyzerFisherOnline-1.4.9-win-x64.zip"
           if (!(Test-Path $zip)) { throw "Release ZIP was not created" }
           $check = "./out/package_check"
           Expand-Archive -Path $zip -DestinationPath $check -Force
@@ -49,9 +49,9 @@ jobs:
       - name: Upload Windows ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AnalyzerFisherOnline-1.4.8-alerts-only-win-x64
+          name: AnalyzerFisherOnline-1.4.9-alerts-only-win-x64
           path: |
-            out/AnalyzerFisherOnline-1.4.8-win-x64.zip
+            out/AnalyzerFisherOnline-1.4.9-win-x64.zip
             out/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
@@ -59,14 +59,14 @@ jobs:
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.8-alerts-only-test7
-          name: Analyzer Fisher Online 1.4.8 — Оповещения — исправление громкости WAV
+          tag_name: v1.4.9-alerts-only-test8
+          name: Analyzer Fisher Online 1.4.9 — Оповещения — исправление громкости WAV
           target_commitish: simplified/alerts-only-1.4.5
           prerelease: true
           make_latest: false
           generate_release_notes: true
           files: |
-            out/AnalyzerFisherOnline-1.4.8-win-x64.zip
+            out/AnalyzerFisherOnline-1.4.9-win-x64.zip
             out/SHA256SUMS.txt
 
-# WAV volume fix package: 1.4.8
+# WAV volume fix package: 1.4.9
