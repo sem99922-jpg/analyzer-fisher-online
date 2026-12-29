@@ -215,7 +215,7 @@ def build(registry_path: Path, bathy_dir: Path, out_dir: Path) -> None:
                           ("terrain frame matches source" if w.get("frame_matches_terrain") else "frame alignment unconfirmed"),
             "source_alignment_confidence": w.get("alignment_confidence", "unknown")
         })
-        print(f"{w['location_id']:>3} {w.get('name','')}: {name} {len(compressed)} bytes")
+        print(f"{int(w['location_id']):>3} {name} {len(compressed)} bytes")
 
     if not waterbodies:
         raise RuntimeError("no implemented waterbody relief grids were generated")
