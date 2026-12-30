@@ -47,16 +47,17 @@ namespace FisherLogger
         public BottomScannerForm()
         {
             Text = "Fisher Online — Сканер дна";
-            FormBorderStyle = FormBorderStyle.FixedToolWindow;
+            FormBorderStyle = FormBorderStyle.SizableToolWindow;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
             ShowInTaskbar = true;
             MinimizeBox = true;
             MaximizeBox = false;
+            MinimumSize = new Size(430, 220);
             BackColor = Theme.Background;
             ForeColor = Theme.Text;
             Font = Theme.Ui;
-            ClientSize = new Size(790, 350);
+            ClientSize = new Size(580, 260);
 
             var root = new TableLayoutPanel
             {
