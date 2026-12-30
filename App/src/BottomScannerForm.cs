@@ -538,7 +538,7 @@ namespace FisherLogger
                 _aboveBottom.Value >= 0 && _aboveBottom.Value <= d)
             {
                 double baitDepth = d - _aboveBottom.Value;
-                int baitY = bottom - (int)Math.Round((baitDepth / max) * (bottom - top));
+                int baitY = top + (int)Math.Round((baitDepth / max) * (bottom - top));
                 using var baitPen = new Pen(_stale ? Theme.TextMuted : Color.FromArgb(245, 190, 55), 2);
                 g.DrawLine(baitPen, 2, baitY, x + 5, baitY);
                 g.FillEllipse(baitBrush, x - 4, baitY - 4, 8, 8);
