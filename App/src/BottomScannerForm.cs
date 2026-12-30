@@ -231,7 +231,7 @@ namespace FisherLogger
 
             var tip = new ToolTip();
             tip.SetToolTip(footer, "Рельеф вычисляется заранее по высотам игрового TerrainData в сетке 512×512 и показывается по координатам наживки. Это расчёт формы дна, а не отдельный код грунта от сервера. Материал дна будет определён отдельно по TerrainLayer/Alphamap или игровому полю ground_type. Показания живой глубины требуют сверки с игровым глубиномером.");
-            _refresh = new System.Windows.Forms.Timer { Interval = 500 };
+            _refresh = new System.Windows.Forms.Timer { Interval = 200 };
             _refresh.Tick += (s, e) => RefreshRows();
             _refresh.Start();
 
