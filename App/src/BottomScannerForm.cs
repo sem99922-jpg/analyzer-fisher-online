@@ -463,3 +463,5 @@ namespace FisherLogger
         }
     }
 }
+
+// Build trigger: package the F12 scanner visibility fix.
