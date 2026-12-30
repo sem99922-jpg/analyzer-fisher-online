@@ -133,7 +133,7 @@ namespace FisherLogger
             AddHeader(columns, "УДОЧКА", 0);
             AddHeader(columns, "СОСТОЯНИЕ", 1);
             AddHeader(columns, "ГЛУБИНА", 2);
-            AddHeader(columns, "НАД ДНОМ", 3);
+            AddHeader(columns, "ОТ ПОВЕРХ. / ДО ДНА", 3);
             AddHeader(columns, "РЕЛЬЕФ", 4);
             AddHeader(columns, "ОБНОВЛЕНО", 5);
             AddHeader(columns, "ГЛУБИНА", 6);
@@ -348,7 +348,7 @@ namespace FisherLogger
                     _above[i].Text = "—";
                     _relief[i].Text = "—";
                     _age[i].Text = "—";
-                    _gauge[i].SetReading(null, true);
+                    _gauge[i].SetReading(null, null, true);
                     continue;
                 }
 
@@ -381,8 +381,8 @@ namespace FisherLogger
                 }
 
                 _bottom[i].Text = r.BottomMetres is double b ? b.ToString("0.00", Ru) + " м" : "—";
-                _gauge[i].SetReading(r.BottomMetres, stale);
-                _above[i].Text = r.AboveBottomMetres is double h ? h.ToString("0.00", Ru) + " м" : "—";
+                _gauge[i].SetReading(r.BottomMetres, r.AboveBottomMetres, stale);
+                _above[i].Text = r.BottomMetres is double b2 && r.AboveBottomMetres is double h2 && h2 <= b2\n                    ? (b2 - h2).ToString("0.00", Ru) + " м / " + h2.ToString("0.00", Ru) + " м"\n                    : (r.AboveBottomMetres is double h ? "— / " + h.ToString("0.00", Ru) + " м" : "—");
                 _relief[i].Text = r.Relief;
                 _age[i].Text = age < 60 ? ((int)age).ToString(Ru) + " с" : ((int)(age / 60)).ToString(Ru) + " м";
                 _relief[i].ForeColor = r.HasRelief ? Theme.AccentGreen : Theme.TextMuted;
@@ -475,6 +475,7 @@ namespace FisherLogger
     internal sealed class DepthGauge : Control
     {
         private double? _depth;
+        private double? _aboveBottom;
         private bool _stale = true;
 
         public DepthGauge()
@@ -486,9 +487,10 @@ namespace FisherLogger
             MinimumSize = new Size(80, 48);
         }
 
-        public void SetReading(double? depth, bool stale)
+        public void SetReading(double? depth, double? aboveBottom, bool stale)
         {
             _depth = depth;
+            _aboveBottom = aboveBottom;
             _stale = stale;
             Invalidate();
         }
@@ -498,38 +500,49 @@ namespace FisherLogger
             base.OnPaint(e);
             var g = e.Graphics;
             g.Clear(BackColor);
-            int top = 7, bottom = Math.Max(top + 10, Height - 8);
-            int x = 25;
-            using var track = new Pen(Color.FromArgb(95, 125, 145), 2);
+            int top = 8, bottom = Math.Max(top + 10, Height - 9);
+            int x = 17;
+            using var track = new Pen(Color.FromArgb(95, 125, 145), 3);
             using var tick = new Pen(Color.FromArgb(125, 145, 160), 1);
             using var textBrush = new SolidBrush(Theme.TextMuted);
-            using var marker = new Pen(_stale ? Theme.TextMuted : Theme.AccentGreen, 3);
-            using var markerBrush = new SolidBrush(_stale ? Theme.TextMuted : Theme.AccentGreen);
-            g.DrawLine(track, x, top, x, bottom);
-
-            double d = _depth.GetValueOrDefault();
-            double max = d <= 5 ? 5 : d <= 10 ? 10 : d <= 20 ? 20 : d <= 50 ? 50 : d <= 100 ? 100 : Math.Ceiling(d / 50) * 50;
-            double step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 20 ? 5 : max <= 50 ? 10 : 20;
+            using var bottomBrush = new SolidBrush(_stale ? Theme.TextMuted : Theme.AccentGreen);
+            using var baitBrush = new SolidBrush(_stale ? Theme.TextMuted : Color.FromArgb(245, 190, 55));
             using var font = new Font(Font.FontFamily, 7f, FontStyle.Regular);
+            using var valueFont = new Font(Font.FontFamily, 7.5f, FontStyle.Bold);
+
+            if (!_depth.HasValue || !double.IsFinite(_depth.Value) || _depth.Value <= 0)
+            {
+                g.DrawString("Нет данных", font, textBrush, 2, Math.Max(0, Height / 2 - 7));
+                return;
+            }
+
+            double d = _depth.Value;
+            // Scale follows the actual depth at this rod, rounded up to a readable whole metre.
+            // It is not a fixed 5 m water column.
+            double max = Math.Max(1, Math.Ceiling(d));
+            double step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 20 ? 5 : max <= 50 ? 10 : Math.Max(10, Math.Ceiling(max / 5 / 10) * 10);
+            g.DrawLine(track, x, top, x, bottom);
             for (double v = 0; v <= max + 0.001; v += step)
             {
                 int y = bottom - (int)Math.Round((v / max) * (bottom - top));
                 g.DrawLine(tick, x - 4, y, x + 4, y);
-                string label = v.ToString("0.#", CultureInfo.InvariantCulture);
-                g.DrawString(label, font, textBrush, x + 7, y - 6);
             }
+            g.DrawString("0", font, textBrush, x + 6, Math.Max(0, top - 4));
+            g.DrawString(d.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м", valueFont, bottomBrush, x + 6, Math.Max(0, bottom - 10));
 
-            if (!_depth.HasValue || double.IsNaN(d) || double.IsInfinity(d))
+            // AboveBottomMetres is the existing parser-derived distance from bait/tackle to bottom.
+            // Mark bait only when both values are present and physically consistent.
+            if (_aboveBottom.HasValue && double.IsFinite(_aboveBottom.Value) &&
+                _aboveBottom.Value >= 0 && _aboveBottom.Value <= d)
             {
-                g.DrawString("—", Font, textBrush, 3, Math.Max(0, Height / 2 - 9));
-                return;
+                double baitDepth = d - _aboveBottom.Value;
+                int baitY = bottom - (int)Math.Round((baitDepth / max) * (bottom - top));
+                using var baitPen = new Pen(_stale ? Theme.TextMuted : Color.FromArgb(245, 190, 55), 2);
+                g.DrawLine(baitPen, 2, baitY, x + 5, baitY);
+                g.FillEllipse(baitBrush, x - 4, baitY - 4, 8, 8);
+                g.DrawString("Наживка " + baitDepth.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м",
+                    font, baitBrush, x + 6, Math.Max(0, Math.Min(Height - 14, baitY - 7)));
             }
-
-            int markerY = bottom - (int)Math.Round((Math.Min(d, max) / max) * (bottom - top));
-            g.DrawLine(marker, 2, markerY, x + 5, markerY);
-            g.FillEllipse(markerBrush, x - 4, markerY - 4, 8, 8);
-            using var valueFont = new Font(Font.FontFamily, 8f, FontStyle.Bold);
-            g.DrawString(d.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м", valueFont, markerBrush, 3, Math.Max(0, markerY - 19));
         }
     }
 }
