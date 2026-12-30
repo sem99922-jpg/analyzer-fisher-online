@@ -529,7 +529,7 @@ namespace FisherLogger
             g.DrawLine(marker, 2, markerY, x + 5, markerY);
             g.FillEllipse(markerBrush, x - 4, markerY - 4, 8, 8);
             using var valueFont = new Font(Font.FontFamily, 8f, FontStyle.Bold);
-            g.DrawString(d.ToString("0.0", Ru) + " м", valueFont, markerBrush, 3, Math.Max(0, markerY - 19));
+            g.DrawString(d.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м", valueFont, markerBrush, 3, Math.Max(0, markerY - 19));
         }
     }
 }
