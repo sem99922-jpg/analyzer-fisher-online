@@ -382,7 +382,9 @@ namespace FisherLogger
 
                 _bottom[i].Text = r.BottomMetres is double b ? b.ToString("0.00", Ru) + " м" : "—";
                 _gauge[i].SetReading(r.BottomMetres, r.AboveBottomMetres, stale);
-                _above[i].Text = r.BottomMetres is double b2 && r.AboveBottomMetres is double h2 && h2 <= b2\n                    ? (b2 - h2).ToString("0.00", Ru) + " м / " + h2.ToString("0.00", Ru) + " м"\n                    : (r.AboveBottomMetres is double h ? "— / " + h.ToString("0.00", Ru) + " м" : "—");
+                _above[i].Text = r.BottomMetres is double b2 && r.AboveBottomMetres is double h2 && h2 <= b2
+                    ? (b2 - h2).ToString("0.00", Ru) + " м / " + h2.ToString("0.00", Ru) + " м"
+                    : (r.AboveBottomMetres is double h ? "— / " + h.ToString("0.00", Ru) + " м" : "—");
                 _relief[i].Text = r.Relief;
                 _age[i].Text = age < 60 ? ((int)age).ToString(Ru) + " с" : ((int)(age / 60)).ToString(Ru) + " м";
                 _relief[i].ForeColor = r.HasRelief ? Theme.AccentGreen : Theme.TextMuted;
