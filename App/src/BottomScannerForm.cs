@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace FisherLogger
@@ -31,7 +32,11 @@ namespace FisherLogger
         private readonly Label[] _above = new Label[3];
         private readonly Label[] _relief = new Label[3];
         private readonly Label[] _age = new Label[3];
+        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+        private const int VkF12 = 0x7B;
         private readonly System.Windows.Forms.Timer _refresh;
+        private readonly System.Windows.Forms.Timer _hotkeyPoll;
+        private bool _f12WasDown;
         private readonly NotifyIcon _trayIcon;
         private readonly ContextMenuStrip _trayMenu;
         private bool _trayDisposed;
@@ -229,6 +234,21 @@ namespace FisherLogger
             _refresh = new System.Windows.Forms.Timer { Interval = 500 };
             _refresh.Tick += (s, e) => RefreshRows();
             _refresh.Start();
+
+            // F12 is polled globally because Windows reserves it from RegisterHotKey.
+            // Hiding the form does not stop this timer or packet collection.
+            _hotkeyPoll = new System.Windows.Forms.Timer { Interval = 50 };
+            _hotkeyPoll.Tick += (s, e) =>
+            {
+                bool down = (GetAsyncKeyState(VkF12) & 0x8000) != 0;
+                if (down && !_f12WasDown)
+                {
+                    if (Visible) HideToTray();
+                    else ShowFromTray();
+                }
+                _f12WasDown = down;
+            };
+            _hotkeyPoll.Start();
             RefreshRows();
         }
 
@@ -418,6 +438,7 @@ namespace FisherLogger
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             _refresh.Stop();
+            _hotkeyPoll.Stop();
             base.OnFormClosed(e);
         }
 
@@ -427,6 +448,7 @@ namespace FisherLogger
             {
                 _trayDisposed = true;
                 try { _refresh.Stop(); _refresh.Dispose(); } catch { }
+                try { _hotkeyPoll.Stop(); _hotkeyPoll.Dispose(); } catch { }
                 try
                 {
                     _trayIcon.Visible = false;
