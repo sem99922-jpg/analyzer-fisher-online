@@ -32,6 +32,7 @@ namespace FisherLogger
         private readonly Label[] _above = new Label[3];
         private readonly Label[] _relief = new Label[3];
         private readonly Label[] _age = new Label[3];
+        private readonly DepthGauge[] _gauge = new DepthGauge[3];
         [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
         private const int VkF12 = 0x7B;
         private readonly System.Windows.Forms.Timer _refresh;
@@ -55,7 +56,7 @@ namespace FisherLogger
             BackColor = Theme.Background;
             ForeColor = Theme.Text;
             Font = Theme.Ui;
-            ClientSize = new Size(700, 232);
+            ClientSize = new Size(790, 350);
 
             var root = new TableLayoutPanel
             {
@@ -116,41 +117,44 @@ namespace FisherLogger
             var columns = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 6,
+                ColumnCount = 7,
                 RowCount = 1,
                 BackColor = Theme.Surface,
                 Padding = new Padding(8, 3, 8, 3),
                 Margin = new Padding(0)
             };
             columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 58));
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 19));
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18));
             columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 17));
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16));
             columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
             AddHeader(columns, "УДОЧКА", 0);
             AddHeader(columns, "СОСТОЯНИЕ", 1);
             AddHeader(columns, "ГЛУБИНА", 2);
             AddHeader(columns, "НАД ДНОМ", 3);
             AddHeader(columns, "РЕЛЬЕФ", 4);
             AddHeader(columns, "ОБНОВЛЕНО", 5);
+            AddHeader(columns, "ГЛУБИНА", 6);
             root.Controls.Add(columns, 0, 1);
 
             var rows = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 6,
+                ColumnCount = 7,
                 RowCount = 3,
                 BackColor = Theme.Background,
                 Margin = new Padding(0),
                 Padding = new Padding(0, 2, 0, 0)
             };
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 58));
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 19));
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18));
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 17));
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16));
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
             for (int i = 0; i < 3; i++)
             {
                 rows.RowStyles.Add(new RowStyle(SizeType.Percent, 33.333f));
@@ -160,6 +164,8 @@ namespace FisherLogger
                 _above[i] = AddValue(rows, "—", i, 3, Theme.Text);
                 _relief[i] = AddValue(rows, "—", i, 4, Theme.TextMuted);
                 _age[i] = AddValue(rows, "—", i, 5, Theme.TextMuted);
+                _gauge[i] = new DepthGauge { Dock = DockStyle.Fill, Margin = new Padding(2, 1, 2, 1) };
+                rows.Controls.Add(_gauge[i], 6, i);
             }
             root.Controls.Add(rows, 0, 2);
 
@@ -342,6 +348,7 @@ namespace FisherLogger
                     _above[i].Text = "—";
                     _relief[i].Text = "—";
                     _age[i].Text = "—";
+                    _gauge[i].SetReading(null, true);
                     continue;
                 }
 
@@ -374,6 +381,7 @@ namespace FisherLogger
                 }
 
                 _bottom[i].Text = r.BottomMetres is double b ? b.ToString("0.00", Ru) + " м" : "—";
+                _gauge[i].SetReading(r.BottomMetres, stale);
                 _above[i].Text = r.AboveBottomMetres is double h ? h.ToString("0.00", Ru) + " м" : "—";
                 _relief[i].Text = r.Relief;
                 _age[i].Text = age < 60 ? ((int)age).ToString(Ru) + " с" : ((int)(age / 60)).ToString(Ru) + " м";
@@ -462,6 +470,68 @@ namespace FisherLogger
             base.Dispose(disposing);
         }
     }
+
+    /// <summary>Compact adaptive depth ruler: zero at the surface, measured depth marked in the scale.</summary>
+    internal sealed class DepthGauge : Control
+    {
+        private double? _depth;
+        private bool _stale = true;
+
+        public DepthGauge()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Theme.Surface;
+            ForeColor = Theme.Text;
+            MinimumSize = new Size(80, 48);
+        }
+
+        public void SetReading(double? depth, bool stale)
+        {
+            _depth = depth;
+            _stale = stale;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            g.Clear(BackColor);
+            int top = 7, bottom = Math.Max(top + 10, Height - 8);
+            int x = 25;
+            using var track = new Pen(Color.FromArgb(95, 125, 145), 2);
+            using var tick = new Pen(Color.FromArgb(125, 145, 160), 1);
+            using var textBrush = new SolidBrush(Theme.TextMuted);
+            using var marker = new Pen(_stale ? Theme.TextMuted : Theme.AccentGreen, 3);
+            using var markerBrush = new SolidBrush(_stale ? Theme.TextMuted : Theme.AccentGreen);
+            g.DrawLine(track, x, top, x, bottom);
+
+            double d = _depth.GetValueOrDefault();
+            double max = d <= 5 ? 5 : d <= 10 ? 10 : d <= 20 ? 20 : d <= 50 ? 50 : d <= 100 ? 100 : Math.Ceiling(d / 50) * 50;
+            double step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 20 ? 5 : max <= 50 ? 10 : 20;
+            using var font = new Font(Font.FontFamily, 7f, FontStyle.Regular);
+            for (double v = 0; v <= max + 0.001; v += step)
+            {
+                int y = bottom - (int)Math.Round((v / max) * (bottom - top));
+                g.DrawLine(tick, x - 4, y, x + 4, y);
+                string label = v.ToString("0.#", CultureInfo.InvariantCulture);
+                g.DrawString(label, font, textBrush, x + 7, y - 6);
+            }
+
+            if (!_depth.HasValue || double.IsNaN(d) || double.IsInfinity(d))
+            {
+                g.DrawString("—", Font, textBrush, 3, Math.Max(0, Height / 2 - 9));
+                return;
+            }
+
+            int markerY = bottom - (int)Math.Round((Math.Min(d, max) / max) * (bottom - top));
+            g.DrawLine(marker, 2, markerY, x + 5, markerY);
+            g.FillEllipse(markerBrush, x - 4, markerY - 4, 8, 8);
+            using var valueFont = new Font(Font.FontFamily, 8f, FontStyle.Bold);
+            g.DrawString(d.ToString("0.0", Ru) + " м", valueFont, markerBrush, 3, Math.Max(0, markerY - 19));
+        }
+    }
 }
 
-// Build trigger: package the F12 scanner visibility fix.
+// Build trigger: adaptive depth ruler for the bottom scanner.
