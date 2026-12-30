@@ -84,4 +84,4 @@ jobs:
             out/AnalyzerFisherOnline-1.5.4-win-x64.zip
             out/SHA256SUMS.txt
 
-# Bottom scanner package: 1.5.4
+# Bottom scanner package: 1.5.4 (200ms UI refresh)
