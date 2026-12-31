@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using SharpPcap;
 
-const int port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : 9205;
+int port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : 9205;
 var devices = CaptureDeviceList.Instance;
 var stats = new ConcurrentDictionary<string, Stats>();
 var errors = new ConcurrentQueue<string>();
