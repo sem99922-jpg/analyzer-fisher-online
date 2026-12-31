@@ -1,4 +1,4 @@
-name: Rain network probe
+name: Rain network probe - diagnostic
 on:
   push:
     branches: [tools/rain-network-probe]
