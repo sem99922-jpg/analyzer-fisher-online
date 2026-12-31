@@ -1,0 +1,31 @@
+name: Rain network probe
+on:
+  push:
+    branches: [tools/rain-network-probe]
+    paths:
+      - 'Tools/RainNetworkProbe/**'
+      - '.github/workflows/rain-network-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Publish
+        run: dotnet publish Tools/RainNetworkProbe/RainNetworkProbe.csproj -c Release -r win-x64 --self-contained false -o out
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path out/* -DestinationPath RainNetworkProbe-0.1.0-win-x64.zip
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rain-network-probe-0.1.0
+          name: Rain Network Probe 0.1.0
+          prerelease: true
+          make_latest: false
+          files: RainNetworkProbe-0.1.0-win-x64.zip
