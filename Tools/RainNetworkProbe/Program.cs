@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
-using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
+using System.Text;
 using SharpPcap;
 
 const int port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : 9205;
@@ -9,12 +7,14 @@ var devices = CaptureDeviceList.Instance;
 var stats = new ConcurrentDictionary<string, Stats>();
 var errors = new ConcurrentQueue<string>();
 var opened = new List<ICaptureDevice>();
+using var stop = new CancellationTokenSource();
 
-Console.OutputEncoding = System.Text.Encoding.UTF8;
+Console.OutputEncoding = Encoding.UTF8;
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 Console.WriteLine("Fisher Online — проверка сетевого перехвата");
-Console.WriteLine("Порт проверки: " + port);
+Console.WriteLine("Контрольный порт: " + port + " (дополнительно показываются остальные TCP/UDP порты)");
 Console.WriteLine("Адаптеров Npcap: " + devices.Count);
-Console.WriteLine("Запуск от имени администратора рекомендуется. Для выхода нажмите Ctrl+C.\n");
+Console.WriteLine("Запуск от имени администратора. Ctrl+C — завершить и сохранить отчёт.\n");
 
 foreach (var d in devices)
 {
@@ -26,22 +26,23 @@ foreach (var d in devices)
             try
             {
                 var packet = e.GetPacket();
-                s.All++;
+                Interlocked.Increment(ref s.All);
                 if (TryGetTcpUdpPorts(packet.Data, (int)packet.LinkLayerType, out int src, out int dst, out byte proto))
                 {
+                    string pair = (proto == 6 ? "TCP " : "UDP ") + src + " → " + dst;
+                    s.Pairs.AddOrUpdate(pair, 1, (_, value) => value + 1);
                     if (src == port || dst == port)
                     {
-                        s.Game++;
-                        if (proto == 6) s.Tcp++; else s.Udp++;
-                        if (s.Endpoints.Count < 8)
-                            s.Endpoints.TryAdd(src + " → " + dst, 0);
+                        Interlocked.Increment(ref s.Game);
+                        if (proto == 6) Interlocked.Increment(ref s.Tcp);
+                        else Interlocked.Increment(ref s.Udp);
                     }
                 }
             }
-            catch { s.Errors++; }
+            catch { Interlocked.Increment(ref s.Errors); }
         };
         d.Open(DeviceModes.Promiscuous, 1000);
-        d.Filter = "tcp port " + port + " or udp port " + port;
+        d.Filter = "tcp or udp";
         d.StartCapture();
         opened.Add(d);
         Console.WriteLine("[ЗАХВАТ] " + d.Description + " | " + d.Name);
@@ -53,28 +54,60 @@ foreach (var d in devices)
     }
 }
 
-Console.WriteLine("\nИдёт проверка. Запустите Fisher Online на сервере «Рэйн» и оставайтесь в игре 1–2 минуты.");
-Console.WriteLine("Включите/выключите VPN во время проверки, если хотите сравнить оба режима.\n");
-using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-while (await timer.WaitForNextTickAsync())
+Console.WriteLine("\nЗапустите Fisher Online на сервере «Рэйн» и поиграйте 1–2 минуты.");
+Console.WriteLine("Если проверяете VPN, включите его на части теста, затем выключите.");
+Console.WriteLine("Окно не закрывайте до окончания проверки.\n");
+
+try
 {
-    Console.Clear();
-    Console.WriteLine("Fisher Online — сетевой тест | порт " + port + " | " + DateTime.Now.ToString("HH:mm:ss"));
-    Console.WriteLine("Пакеты всего — любой трафик на интерфейсе; игровые — TCP/UDP с указанным портом.");
-    Console.WriteLine();
-    foreach (var kv in stats.OrderBy(x => x.Key))
+    using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+    while (await timer.WaitForNextTickAsync(stop.Token))
     {
-        var s = kv.Value;
-        Console.WriteLine(s.Description);
-        Console.WriteLine("  Всего: " + s.All + " | Игровых: " + s.Game + " | TCP: " + s.Tcp + " | UDP: " + s.Udp + " | Ошибок: " + s.Errors);
+        Console.Clear();
+        Console.WriteLine("Fisher Online — сетевой тест | порт " + port + " | " + DateTime.Now.ToString("HH:mm:ss"));
+        Console.WriteLine("Всего = пакеты на адаптере; порт " + port + " = пакеты, совпавшие с контрольным портом.\n");
+        foreach (var kv in stats.OrderBy(x => x.Key))
+        {
+            var s = kv.Value;
+            Console.WriteLine(s.Description);
+            Console.WriteLine("  Всего: " + s.All + " | Порт " + port + ": " + s.Game + " | TCP: " + s.Tcp + " | UDP: " + s.Udp + " | Ошибок: " + s.Errors);
+            foreach (var pair in s.Pairs.OrderByDescending(x => x.Value).Take(5))
+                Console.WriteLine("    " + pair.Key + "  [" + pair.Value + "]");
+        }
+        if (!errors.IsEmpty)
+        {
+            Console.WriteLine("\nОшибки открытия адаптеров:");
+            foreach (var error in errors) Console.WriteLine("  " + error);
+        }
+        Console.WriteLine("\nCtrl+C — завершить и сохранить rain-network-test.txt.");
     }
-    if (!errors.IsEmpty)
-    {
-        Console.WriteLine("\nОшибки открытия адаптеров:");
-        foreach (var e in errors) Console.WriteLine("  " + e);
-    }
-    Console.WriteLine("\nПосле 1–2 минут нажмите Ctrl+C. Рядом с программой появится rain-network-test.txt.");
 }
+catch (OperationCanceledException) { }
+
+foreach (var d in opened)
+{
+    try { d.StopCapture(); d.Close(); } catch { }
+}
+
+var report = new StringBuilder();
+report.AppendLine("Fisher Online network probe");
+report.AppendLine("Date: " + DateTime.Now.ToString("O"));
+report.AppendLine("Control port: " + port);
+foreach (var kv in stats.OrderBy(x => x.Key))
+{
+    var s = kv.Value;
+    report.AppendLine("\nADAPTER: " + s.Description + " [" + kv.Key + "]");
+    report.AppendLine("ALL=" + s.All + "; PORT_MATCH=" + s.Game + "; TCP=" + s.Tcp + "; UDP=" + s.Udp + "; ERRORS=" + s.Errors);
+    foreach (var pair in s.Pairs.OrderByDescending(x => x.Value))
+        report.AppendLine(pair.Key + " = " + pair.Value);
+}
+foreach (var error in errors) report.AppendLine("OPEN_ERROR: " + error);
+string reportPath = Path.Combine(AppContext.BaseDirectory, "rain-network-test.txt");
+File.WriteAllText(reportPath, report.ToString(), new UTF8Encoding(true));
+Console.WriteLine("\nОтчёт сохранён: " + reportPath);
+Console.WriteLine("Адаптеров открыто: " + opened.Count + " из " + devices.Count);
+Console.WriteLine("Нажмите Enter для закрытия.");
+Console.ReadLine();
 
 static bool TryGetTcpUdpPorts(byte[] b, int linkType, out int src, out int dst, out byte proto)
 {
@@ -127,5 +160,5 @@ sealed class Stats(string description)
 {
     public string Description { get; } = description;
     public long All, Game, Tcp, Udp, Errors;
-    public ConcurrentDictionary<string, byte> Endpoints { get; } = new();
+    public ConcurrentDictionary<string, long> Pairs { get; } = new();
 }
