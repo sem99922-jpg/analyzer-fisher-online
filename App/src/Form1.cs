@@ -1158,7 +1158,7 @@ namespace FisherLogger
                         // DIAG: FL_CAPTURE_FILTER позволяет временно снять широкий фильтр для анализа (только для диагностики).
                         string? envFilter = Environment.GetEnvironmentVariable("FL_CAPTURE_FILTER");
                         device.Filter = string.IsNullOrWhiteSpace(envFilter)
-                            ? GameTrafficFilter.Bpf(endpointKnown ? SERVER_IP : "", SERVER_PORT)   // MULTI-BUILD: неизвестный сервер — фильтр по порту
+                            ? GameTrafficFilter.Bpf("", SERVER_PORT) // Rain/VPN: не ограничиваем BPF одним IP сервера; используем обнаруженный порт игры   // MULTI-BUILD: неизвестный сервер — фильтр по порту
                             : envFilter;
                         Log("Фильтр: " + device.Filter + " (оба направления)" + (string.IsNullOrWhiteSpace(envFilter) ? "" : " [DEBUG override]"));
                     }
@@ -1181,7 +1181,7 @@ namespace FisherLogger
                             if (ep2 != null && (ep2.Ip != SERVER_IP || ep2.Port != SERVER_PORT))
                             {
                                 SERVER_IP = ep2.Ip; SERVER_PORT = ep2.Port; TcpPayloadExtractor.FisherPort = ep2.Port;
-                                device.Filter = GameTrafficFilter.Bpf(SERVER_IP, SERVER_PORT);
+                                device.Filter = GameTrafficFilter.Bpf("", SERVER_PORT) // Rain/VPN: сохраняем портовый фильтр после повторного определения сервера;
                                 Log("[CAPTURE] сервер уточнён по игре (" + (ep2.Flavor.Length > 0 ? ep2.Flavor : "локальная копия") + "): " + SERVER_IP + ":" + SERVER_PORT + " — фильтр обновлён");
                                 return;
                             }
