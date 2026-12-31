@@ -1181,7 +1181,7 @@ namespace FisherLogger
                             if (ep2 != null && (ep2.Ip != SERVER_IP || ep2.Port != SERVER_PORT))
                             {
                                 SERVER_IP = ep2.Ip; SERVER_PORT = ep2.Port; TcpPayloadExtractor.FisherPort = ep2.Port;
-                                device.Filter = GameTrafficFilter.Bpf("", SERVER_PORT) // Rain/VPN: сохраняем портовый фильтр после повторного определения сервера;
+                                device.Filter = GameTrafficFilter.Bpf("", SERVER_PORT); // Rain/VPN: сохраняем портовый фильтр после повторного определения сервера
                                 Log("[CAPTURE] сервер уточнён по игре (" + (ep2.Flavor.Length > 0 ? ep2.Flavor : "локальная копия") + "): " + SERVER_IP + ":" + SERVER_PORT + " — фильтр обновлён");
                                 return;
                             }
