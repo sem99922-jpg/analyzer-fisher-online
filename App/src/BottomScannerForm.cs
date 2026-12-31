@@ -57,7 +57,7 @@ namespace FisherLogger
             BackColor = Theme.Background;
             ForeColor = Theme.Text;
             Font = Theme.Ui;
-            ClientSize = new Size(580, 260);
+            ClientSize = new Size(626, 260);
 
             var root = new TableLayoutPanel
             {
@@ -130,7 +130,7 @@ namespace FisherLogger
             columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15));
             columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
             columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12));
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             AddHeader(columns, "УДОЧКА", 0);
             AddHeader(columns, "СОСТОЯНИЕ", 1);
             AddHeader(columns, "ГЛУБИНА", 2);
@@ -155,7 +155,7 @@ namespace FisherLogger
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15));
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12));
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             for (int i = 0; i < 3; i++)
             {
                 rows.RowStyles.Add(new RowStyle(SizeType.Percent, 33.333f));
@@ -281,7 +281,7 @@ namespace FisherLogger
                 Dock = DockStyle.Fill,
                 AutoSize = false,
                 ForeColor = color,
-                Font = col is 2 or 3 ? Theme.NumericLarge : Theme.UiBold,
+                Font = col is 2 or 3 ? Theme.UiBold : Theme.UiBold,
                 TextAlign = ContentAlignment.MiddleLeft,
                 BackColor = row % 2 == 0 ? Theme.SurfaceAlt : Theme.Background,
                 Margin = new Padding(0, 1, 0, 1),
@@ -504,14 +504,14 @@ namespace FisherLogger
             var g = e.Graphics;
             g.Clear(BackColor);
             int top = 8, bottom = Math.Max(top + 10, Height - 9);
-            int x = 17;
+            int x = 25;
             using var track = new Pen(Color.FromArgb(95, 125, 145), 3);
             using var tick = new Pen(Color.FromArgb(125, 145, 160), 1);
             using var textBrush = new SolidBrush(Theme.TextMuted);
             using var bottomBrush = new SolidBrush(_stale ? Theme.TextMuted : Theme.AccentGreen);
             using var baitBrush = new SolidBrush(_stale ? Theme.TextMuted : Color.FromArgb(245, 190, 55));
-            using var font = new Font(Font.FontFamily, 7f, FontStyle.Regular);
-            using var valueFont = new Font(Font.FontFamily, 7.5f, FontStyle.Bold);
+            using var font = new Font(Font.FontFamily, 8f, FontStyle.Regular);
+            using var valueFont = new Font(Font.FontFamily, 9f, FontStyle.Bold);
 
             if (!_depth.HasValue || !double.IsFinite(_depth.Value) || _depth.Value <= 0)
             {
@@ -541,8 +541,8 @@ namespace FisherLogger
                 double baitDepth = d - _aboveBottom.Value;
                 int baitY = top + (int)Math.Round((baitDepth / max) * (bottom - top));
                 using var baitPen = new Pen(_stale ? Theme.TextMuted : Color.FromArgb(245, 190, 55), 2);
-                g.DrawLine(baitPen, 2, baitY, x + 5, baitY);
-                g.FillEllipse(baitBrush, x - 4, baitY - 4, 8, 8);
+                g.DrawLine(baitPen, 2, baitY, x + 7, baitY);
+                g.FillEllipse(baitBrush, x - 7, baitY - 7, 14, 14);
                 g.DrawString("Наживка " + baitDepth.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU")) + " м",
                     font, baitBrush, x + 6, Math.Max(0, Math.Min(Height - 14, baitY - 7)));
             }
