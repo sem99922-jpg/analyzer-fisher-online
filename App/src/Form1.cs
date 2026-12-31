@@ -172,7 +172,9 @@ namespace FisherLogger
             if (AlertsOnly)
             {
                 AppPaths.BaseDirectory = Path.Combine(AppInfo.UserDir, "alerts-only");
-                AppSettings.FilePathOverride = Path.Combine(AppPaths.BaseDirectory, "app_settings.json");
+                // Используем общие настройки полной и облегчённой сборки: здесь хранятся Notify.Enabled, звук и фильтр класса.
+                // Изоляция данных сессии остаётся через AppPaths.BaseDirectory, но настройки уведомлений не сбрасываются.
+                AppSettings.FilePathOverride = null;
             }
 
             if (dataDir != null)
